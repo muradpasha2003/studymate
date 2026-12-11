@@ -1,0 +1,15 @@
+{
+  "name": "demo",
+  "subject": "Math",
+  "note": "35 logical minutes. Times are frame-time seconds, so --speed compresses them.",
+  "phases": [
+    {"name": "settling in",        "seconds": 20,  "state": "focused",    "confidence": 0.88, "yaw": -2, "pitch": 6},
+    {"name": "deep focus",         "seconds": 600, "state": "focused",    "confidence": 0.93, "yaw": 0,  "pitch": 8},
+    {"name": "phone / distracted", "seconds": 150, "state": "distracted", "confidence": 0.84, "yaw": 34, "pitch": 22},
+    {"name": "back to work",       "seconds": 240, "state": "focused",    "confidence": 0.9,  "yaw": 1,  "pitch": 7},
+    {"name": "getting drowsy",     "seconds": 90,  "state": "drowsy",     "confidence": 0.81, "yaw": -6, "pitch": 26},
+    {"name": "second wind",        "seconds": 200, "state": "focused",    "confidence": 0.89, "yaw": 0,  "pitch": 9},
+    {"name": "left the desk",      "seconds": 240, "state": "away",       "confidence": 0.95, "face_present": false},
+    {"name": "came back",          "seconds": 120, "state": "focused",    "confidence": 0.9,  "yaw": -3, "pitch": 8}
+  ]
+}

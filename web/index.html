@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study Mate — لوحة المتابعة</title>
+<style>
+  :root{
+    --bg:#0d1117; --card:#161b22; --line:#232b36; --text:#e6edf3; --muted:#8b949e;
+    --green:#00c853; --amber:#ffb300; --red:#d50000; --grey:#37474f; --blue:#58a6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:"Segoe UI",Tahoma,system-ui,sans-serif;padding:20px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;font-weight:600}
+  .pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);
+        color:var(--muted)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block;margin-inline-end:6px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+  .card h2{font-size:13px;margin:0 0 12px;color:var(--muted);font-weight:600;letter-spacing:.3px}
+  .state-row{display:flex;align-items:center;gap:16px}
+  .orb{width:64px;height:64px;border-radius:50%;background:var(--grey);
+        box-shadow:0 0 24px -4px currentColor;transition:background .4s, box-shadow .4s;flex:0 0 auto}
+  .state-name{font-size:26px;font-weight:700;line-height:1.1}
+  .state-sub{color:var(--muted);font-size:13px;margin-top:4px}
+  .kv{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
+  .kv:last-child{border:0}
+  .kv span:first-child{color:var(--muted)}
+  .bar{height:9px;background:#1f2632;border-radius:6px;overflow:hidden;margin-top:6px}
+  .bar i{display:block;height:100%;width:0;transition:width .5s}
+  .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:10px;flex-wrap:wrap}
+  .legend b{font-weight:600}
+  button{background:#21262d;color:var(--text);border:1px solid var(--line);border-radius:9px;
+         padding:9px 12px;font-size:13px;cursor:pointer;font-family:inherit}
+  button:hover{border-color:#3d4756;background:#262c35}
+  button.primary{background:#1f6feb;border-color:#1f6feb}
+  button.danger{background:#8b1a1a;border-color:#8b1a1a}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  input[type=color]{width:38px;height:34px;background:none;border:1px solid var(--line);border-radius:8px;padding:2px}
+  select{background:#21262d;color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px;font-family:inherit}
+  #log{height:230px;overflow:auto;font-size:12.5px;line-height:1.7;font-family:ui-monospace,monospace;direction:ltr;text-align:left}
+  #log div{padding:2px 0;border-bottom:1px solid #1b222c;color:#c9d1d9;text-align:left}
+  #log .warn{color:#ffb300} #log .error{color:#ff6b6b} #log .ok{color:#4ade80}
+  .muted{color:var(--muted);font-size:12px}
+  .toast{position:fixed;bottom:18px;inset-inline-start:18px;background:#1f6feb;color:#fff;
+         padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .3s;font-size:13px}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>Study Mate</h1>
+  <span class="pill"><span class="dot" id="mqttDot" style="background:#8b949e"></span><span id="conn">غير متصل</span></span>
+  <span class="pill" id="devicePill">جهاز: —</span>
+  <span class="pill" id="clock">—</span>
+</header>
+
+<div class="grid">
+  <section class="card">
+    <h2>الحالة الحالية</h2>
+    <div class="state-row">
+      <div class="orb" id="orb"></div>
+      <div>
+        <div class="state-name" id="stateName">—</div>
+        <div class="state-sub" id="stateSub">مفيش سيشن شغال</div>
+      </div>
+    </div>
+    <div style="margin-top:16px">
+      <div class="kv"><span>السيشن</span><span id="sessionTime">—</span></div>
+      <div class="kv"><span>العينين</span><span id="eyes">—</span></div>
+      <div class="kv"><span>اللمبة</span><span id="led">—</span></div>
+      <div class="kv"><span>التنبيه</span><span id="alert">—</span></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="primary" id="btnStart">ابدأ سيشن</button>
+      <button id="btnPause">إيقاف مؤقت</button>
+      <button class="danger" id="btnEnd">إنهاء</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>تحكم في الجهاز</h2>
+    <div class="row">
+      <input type="color" id="ledColor" value="#00c853">
+      <select id="ledEffect"><option value="solid">ثابت</option><option value="pulse">نبض</option><option value="breathe">تنفس</option></select>
+      <button id="btnLed">غيّر اللمبة</button>
+    </div>
+    <div class="row">
+      <select id="expression">
+        <option value="focused">مركز</option><option value="happy">مبسوط</option>
+        <option value="sleepy">نعسان</option><option value="worried">قلقان</option>
+        <option value="sleep">نايم</option>
+      </select>
+      <button id="btnEyes">غيّر العينين</button>
+    </div>
+    <div class="row">
+      <button data-clip="nudge_01">🔔 تنبيه خفيف</button>
+      <button data-clip="alarm_01">🚨 إنذار</button>
+      <button data-clip="break_01">☕ بريك</button>
+      <button id="btnStopAlert">إسكات</button>
+    </div>
+    <div class="row">
+      <input id="msgText" placeholder="رسالة على شاشة الجهاز" style="flex:1;background:#21262d;border:1px solid var(--line);border-radius:9px;padding:9px;color:var(--text);font-family:inherit">
+      <button id="btnMsg">إرسال</button>
+    </div>
+    <div class="muted" id="cmdStatus">كل أمر بيتبعت عبر MQTT وبيستنى تأكيد الجهاز.</div>
+  </section>
+
+  <section class="card">
+    <h2>إحصائيات النهاردة</h2>
+    <div class="kv"><span>سيشنات</span><span id="stSessions">—</span></div>
+    <div class="kv"><span>وقت متابَع</span><span id="stTracked">—</span></div>
+    <div class="kv"><span>نسبة التركيز</span><span id="stFocus">—</span></div>
+    <div class="kv"><span>تنبيهات</span><span id="stAlerts">—</span></div>
+    <div class="bar"><i id="focusBar" style="background:var(--green)"></i></div>
+    <div class="legend">
+      <span><b style="color:var(--green)">تركيز</b></span>
+      <span><b style="color:var(--amber)">شرود</b></span>
+      <span><b style="color:var(--red)">نعاس</b></span>
+      <span><b style="color:var(--grey)">بعيد</b></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>آخر التوصيات</h2>
+    <div id="recs" class="muted">لسه مفيش توصيات — تظهر بعد أول سيشن.</div>
+  </section>
+
+  <section class="card" style="grid-column:1/-1">
+    <h2>سجل الأحداث (live)</h2>
+    <div id="log"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const COLORS = {focused:'#00c853', distracted:'#ffb300', drowsy:'#d50000', away:'#37474f', unknown:'#37474f'};
+const AR = {focused:'مركّز', distracted:'شارد', drowsy:'نعسان', away:'بعيد', unknown:'غير معروف',
+            running:'شغال', paused:'متوقف مؤقتاً', ended:'خلص', idle:'مفيش سيشن'};
+let studentId = new URLSearchParams(location.search).get('student');
+let deviceId = null, session = null, ws = null, startedAt = null, mqttOk = false;
+
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show');
+  clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('show'),1800); }
+
+async function api(path, opts={}){
+  const r = await fetch('/api/v1'+path, {headers:{'Content-Type':'application/json'}, ...opts});
+  if(!r.ok){ const e = await r.json().catch(()=>({})); throw new Error(e.error?.message || r.status); }
+  return r.status===204?null:r.json();
+}
+function log(text, cls=''){ const d=document.createElement('div'); d.className=cls;
+  d.textContent = new Date().toLocaleTimeString('en-GB')+'  '+text;
+  $('log').prepend(d); while($('log').children.length>120) $('log').lastChild.remove(); }
+
+function paint(s){
+  const st = s.student_state || 'unknown';
+  $('orb').style.background = s.led?.color || COLORS[st] || '#37474f';
+  $('orb').style.color = s.led?.color || COLORS[st];
+  $('stateName').textContent = AR[st] || st;
+  $('stateSub').textContent = `${AR[s.session_status] || s.session_status}` +
+      (s.student_state_since ? ' · من ' + new Date(s.student_state_since).toLocaleTimeString('en-GB') : '');
+  $('eyes').innerHTML = `<span dir="ltr">${s.eyes?.expression || '—'}</span>`;
+  $('led').innerHTML = `<span dir="ltr">${s.led?.color || '—'} · ${s.led?.effect || ''}</span>`;
+  $('alert').textContent = s.alert?.active ? `مستوى ${s.alert.level} — ${s.alert.reason}` : 'مفيش';
+  $('alert').dir = s.alert?.active ? 'auto' : 'rtl';
+  $('alert').style.color = s.alert?.active ? 'var(--amber)' : 'var(--muted)';
+  $('sessionTime').textContent = s.session_id ? (s.session_status==='running'?'جاري':'متوقف') : 'مفيش سيشن شغال';
+  if(s.message) log('LCD: '+s.message);
+}
+
+function connect(){
+  if(!studentId) return;
+  ws = new WebSocket(`ws://${location.host}/api/v1/live?student_id=${studentId}`);
+  ws.onopen = ()=>{ $('conn').textContent='متصل'; $('mqttDot').style.background='#00c853'; };
+  ws.onclose = ()=>{ $('conn').textContent='انقطع — إعادة محاولة'; $('mqttDot').style.background='#d50000';
+                     setTimeout(connect, 3000); };
+  ws.onmessage = (ev)=>{
+    const m = JSON.parse(ev.data);
+    if(m.type==='hello') log('WS connected · server '+m.data.server_time, 'ok');
+    else if(m.type==='state'){ paint(m.data); if(m.data.session_id) session=m.data.session_id; }
+    else if(m.type==='event'){ log(`${m.data.type} ${JSON.stringify(m.data.payload||{})}`,
+                                   m.data.severity==='error'?'error':m.data.severity==='warn'?'warn':'');
+                               if(m.data.type==='session.ended') refreshStats(); }
+    else if(m.type==='session'){ session=m.data.id; startedAt=m.data.started_at;
+                               log(`session ${m.data.status}`); refreshStats(); }
+    else if(m.type==='command'){ $('cmdStatus').textContent = `أمر ${m.data.type||''}: ${m.data.status}`;
+                               log(`cmd ${m.data.id} ${m.data.status}`, m.data.status==='acked'?'ok':''); }
+    else if(m.type==='telemetry'){ /* kept quiet on purpose */ }
+  };
+}
+
+async function boot(){
+  const devices = await api('/devices');
+  if(!devices.length){
+    $('stateSub').textContent = 'مفيش جهاز مسجّل — دوس "ابدأ سيشن" لإنشاء طالب وجهاز تجريبي';
+    $('conn').textContent = 'جاهز للتجهيز';
+    return;
+  }
+  const dev = studentId ? devices.find(d=>d.student_id===studentId)||devices[0] : devices[0];
+  deviceId = dev.id; studentId = dev.student_id;
+  $('devicePill').textContent = `جهاز: ${dev.name} (${dev.id}) ${dev.online?'· متصل':'· غير متصل'}`;
+  $('mqttDot').style.background = dev.online ? '#00c853' : '#d50000';
+  paint(await api(`/devices/${deviceId}/state`));
+  try{ const evs = await api('/events?limit=20');
+       evs.reverse().forEach(e=>log(`${e.type} ${JSON.stringify(e.payload||{})}`,
+         e.severity==='error'?'error':e.severity==='warn'?'warn':'')); }catch(e){}
+  connect(); refreshStats(); loadRecs();
+}
+
+async function ensureSetup(){
+  if(deviceId) return;
+  const s = await api('/students',{method:'POST',body:JSON.stringify({name:'Mohamed'})});
+  const d = await api('/devices',{method:'POST',body:JSON.stringify(
+      {device_id:'esp32-a1b2c3', student_id:s.id, name:'Desk device'})});
+  studentId=s.id; deviceId=d.id; toast('تم إنشاء طالب وجهاز تجريبي');
+  await boot();
+}
+
+async function cmd(type, params){
+  if(!deviceId) return toast('مفيش جهاز');
+  try{
+    const c = await api(`/devices/${deviceId}/commands`, {method:'POST',
+      body: JSON.stringify({type, params, session_id: session||null})});
+    $('cmdStatus').textContent = `أمر ${type} → ${c.status}`;
+  }catch(e){ toast(e.message); }
+}
+
+async function refreshStats(){
+  if(!studentId) return;
+  try{
+    const d = await api(`/stats/daily?student_id=${studentId}`);
+    $('stSessions').textContent = d.sessions;
+    $('stTracked').textContent = fmt(d.tracked_seconds);
+    $('stFocus').textContent = d.focus_ratio==null?'—':Math.round(d.focus_ratio*100)+'%';
+    $('stAlerts').textContent = d.alerts;
+    $('focusBar').style.width = (d.focus_ratio?Math.round(d.focus_ratio*100):0)+'%';
+  }catch(e){}
+}
+async function loadRecs(){
+  if(!studentId) return;
+  const recs = await api(`/recommendations?student_id=${studentId}`);
+  $('recs').innerHTML = recs.length ? recs.slice(0,4).map(r=>
+      `<div class="kv"><span style="color:var(--text)">${r.text_ar}</span></div>`).join('')
+      : 'لسه مفيش توصيات — تظهر بعد أول سيشن.';
+}
+function fmt(s){ s=Math.round(s||0); const h=Math.floor(s/3600), m=Math.floor(s%3600/60);
+  return (h?h+'س ':'')+m+'د'; }
+
+$('btnStart').onclick = async ()=>{
+  try{
+    await ensureSetup();
+    const s = await api('/sessions',{method:'POST',body:JSON.stringify(
+      {student_id:studentId, device_id:deviceId, subject:'مذاكرة', planned_minutes:25})});
+    session = s.id; startedAt = s.started_at; toast('السيشن بدأ');
+    log('session started '+s.id,'ok'); refreshStats();
+  }catch(e){ toast(e.message); }
+};
+$('btnPause').onclick = async ()=>{ if(!session) return toast('مفيش سيشن');
+  try{ await api(`/sessions/${session}/pause`,{method:'POST'}); }catch(e){ toast(e.message); } };
+$('btnEnd').onclick = async ()=>{ if(!session) return toast('مفيش سيشن');
+  try{ const s = await api(`/sessions/${session}/end`,{method:'POST'});
+       log(`session ended · score ${s.score}`, 'ok'); session=null; refreshStats(); loadRecs();
+       toast('خلص — التركيز '+s.score+'%'); }catch(e){ toast(e.message); } };
+$('btnLed').onclick = ()=> cmd('led.set',{color:$('ledColor').value, brightness:70, effect:$('ledEffect').value});
+$('btnEyes').onclick = ()=> cmd('eyes.set',{expression:$('expression').value, blink:true});
+$('btnStopAlert').onclick = ()=> cmd('alert.stop',{});
+$('btnMsg').onclick = ()=>{ if($('msgText').value) { cmd('display.message',{text:$('msgText').value, seconds:6}); $('msgText').value=''; } };
+document.querySelectorAll('[data-clip]').forEach(b=> b.onclick = ()=> cmd('sound.play',{clip:b.dataset.clip, volume:14}));
+
+setInterval(()=>{ $('clock').textContent = new Date().toLocaleTimeString('en-GB');
+  if(session && startedAt){ const s=Math.floor((Date.now()-new Date(startedAt))/1000);
+    $('sessionTime').textContent = 'شغال · '+String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0'); }
+}, 1000);
+
+boot().catch(e=>{ log('boot failed: '+e.message,'error'); });
+</script>
+</body>
+</html>
