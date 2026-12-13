@@ -149,11 +149,16 @@ def main() -> int:
     args = ap.parse_args()
 
     dev = Device(args)
-    try:
-        dev.client.connect(args.broker, args.port, keepalive=30)
-    except OSError as exc:
-        print(f"cannot reach broker {args.broker}:{args.port}: {exc}", file=sys.stderr)
-        return 2
+    for attempt in range(1, 6):
+        try:
+            dev.client.connect(args.broker, args.port, keepalive=30)
+            break
+        except OSError as exc:
+            if attempt == 5:
+                print(f"cannot reach broker {args.broker}:{args.port}: {exc}", file=sys.stderr)
+                return 2
+            print(f"broker not up yet ({exc}), retry {attempt}/4", file=sys.stderr)
+            time.sleep(2)
 
     def bye(*_):
         dev.client.publish(f"{BASE}/dev/{dev.dev}/status",

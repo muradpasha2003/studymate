@@ -27,6 +27,11 @@ alert policy:
 - `end` → per-state seconds, focus score **76.9**, 2 alerts, 1 recommendation
 - device told `session_status: idle`
 
+## Read this first
+
+`HANDOVER.md` (Arabic) is the one-page list of what Mohamed personally does, in order,
+with what "working" looks like at each step. Everything below is the detail behind it.
+
 ## 60-second start
 
 Windows (Mohamed's machine):
@@ -48,11 +53,22 @@ for the generated API docs (that page *is* the REST contract, live).
 Running the pieces separately (what you do on hardware day):
 
 ```bash
-python tools/run_broker.py                 # or Mosquitto on any machine
-python -m studymate                        # SM_PORT=8080, SM_MQTT_HOST=..., SM_DB=...
+./run_server.sh          # or run_server.bat on Windows: broker + backend only, prints the LAN IP
 python sim/device_sim.py --device-id esp32-a1b2c3 --broker 192.168.1.10
 python sim/vision_sim.py --base-url http://127.0.0.1:8080 --speed 20
 ```
+
+### Checking real hardware against the contract
+
+```bash
+python tools/check_device.py --broker 192.168.1.10                    # 13 checks, no backend needed
+python tools/check_device.py --broker 192.168.1.10 --api http://192.168.1.10:8080
+```
+
+It listens to `status`/`telemetry`/`events`, validates the payload shapes and the 1 Hz
+rate, then publishes one `display.message` command and waits for the device's `ack`.
+Every FAIL names the contract clause the firmware breaks, so the board gets fixed
+before the dashboard is wired to it.
 
 ## Where the ESP32 plugs in
 
@@ -74,6 +90,7 @@ The firmware never decides *what* state the student is in, and the backend never
 
 ```
 CONTRACT.md            the frozen integration contract (v1.0)
+HANDOVER.md            محمد: إيه اللي يعمله بالظبط، بالترتيب
 README-AR.md           نفس اللي هنا بالعربي، أقصر
 studymate/
   app.py               FastAPI routes + WebSocket  (CONTRACT §4)
@@ -90,6 +107,8 @@ web/index.html         reference dashboard (Member 6 owns the real one)
 demo.py                end-to-end demo + integration test, prints PASS/FAIL
 tests/test_api.py      15 tests: state machine, policy, idempotency, summary, stats
 tools/run_broker.py    embedded MQTT broker for demos (Mosquitto on hardware day)
+tools/check_device.py  conformance check for the real ESP32: topics, payloads, 1 Hz, cmd->ack
+run_server.bat / .sh   broker + backend only, prints the LAN IP to give the firmware
 docs/dashboard.png     screenshot of the running dashboard
 ```
 
