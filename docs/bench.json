@@ -1,0 +1,75 @@
+{
+  "measured_at": "2026-12-14T09:53:40.310Z",
+  "environment": {
+    "note": "broker, backend, device simulator and the HTTP client all on one Linux box, loopback networking, no TLS, SQLite in WAL mode, embedded amqtt broker",
+    "python": "3.10.12"
+  },
+  "soak_1hz": [
+    {
+      "run": "A",
+      "seconds": 90,
+      "frames": 90,
+      "errors": 0,
+      "over_200ms": 0,
+      "api_p50_ms": 4.2,
+      "api_p95_ms": 5.7,
+      "api_p99_ms": 8.0,
+      "api_max_ms": 9.1,
+      "rss_start_mb": 48.7,
+      "rss_end_mb": 48.8
+    },
+    {
+      "run": "B",
+      "seconds": 100,
+      "frames": 100,
+      "errors": 0,
+      "over_200ms": 0,
+      "api_p50_ms": 4.2,
+      "api_p95_ms": 5.1,
+      "api_p99_ms": 7.1,
+      "api_max_ms": 7.9,
+      "rss_start_mb": 48.6,
+      "rss_end_mb": 48.7
+    }
+  ],
+  "ingestion_burst": {
+    "run_a": {
+      "frames": 600,
+      "seconds": 0.02,
+      "frames_per_second": 24297.7
+    },
+    "run_b": {
+      "frames": 6000,
+      "seconds": 0.12,
+      "frames_per_second": 49565.7
+    },
+    "note": "batch endpoint, 300 frames per request"
+  },
+  "six_hour_volume": {
+    "frames": 21600,
+    "db_bytes_run_a": 5398152,
+    "db_bytes_run_b": 7503688,
+    "bytes_per_frame_range": [
+      149.6,
+      227.88
+    ],
+    "note": "21600 frames written through the API, then the sqlite file (plus -wal and -shm) measured on disk"
+  },
+  "command_to_ack_ms": {
+    "run_a": {
+      "p50": 39.5,
+      "max": 55.7
+    },
+    "run_b": {
+      "p50": 40.3,
+      "max": 53.3
+    },
+    "note": "POST /commands until the command row reads acked, over MQTT to the device simulator"
+  },
+  "state_to_websocket_ms": {
+    "samples": 40,
+    "p50_ms": 3.3,
+    "p95_ms": 3.6,
+    "max_ms": 3.6
+  }
+}

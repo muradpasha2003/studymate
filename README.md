@@ -108,7 +108,13 @@ demo.py                end-to-end demo + integration test, prints PASS/FAIL
 tests/test_api.py      15 tests: state machine, policy, idempotency, summary, stats
 tools/run_broker.py    embedded MQTT broker for demos (Mosquitto on hardware day)
 tools/check_device.py  conformance check for the real ESP32: topics, payloads, 1 Hz, cmd->ack
+tools/bench.py         measured latency, throughput and 6-hour disk volume -> docs/bench.json
+tools/bench_ws.py      dashboard push latency
+tools/bootstrap.py     venv + install + run, the only logic behind the .bat files
+tools/make_demo_video.py  renders docs/demo-transcript.txt into a 60 s fallback video
+firmware/              reference ESP32 sketch that speaks the contract (compiles, never flashed)
 run_server.bat / .sh   broker + backend only, prints the LAN IP to give the firmware
+docs/demo-fallback.mp4 62-second recording of the whole chain, for when the live demo dies
 docs/dashboard.png     screenshot of the running dashboard
 ```
 
@@ -126,11 +132,29 @@ docs/dashboard.png     screenshot of the running dashboard
 | `SM_MIN_CONF` | 0.5 | below this the frame is `unknown` |
 | `SM_DEVICE_TIMEOUT` | 90 | device marked offline |
 
-## Tests
+## Tests and measurements
 
 ```bash
-python -m pytest tests/ -q     # 15 passed
-python demo.py --speed 60      # 10/10 checks
+python -m pytest tests/ -q          # 15 passed
+python demo.py --speed 60           # 10/10 checks
+python tools/check_device.py --broker 127.0.0.1   # 13/13 against the simulator
+python tools/bench.py --soak 100 --burst 6000     # writes docs/bench.json
+python tools/bench_ws.py                          # dashboard push latency
+```
+
+Measured 14 Dec 2026 (loopback, one machine): 1 Hz frame POST p50 4.2 ms / p99 8.0 ms,
+command → ack p50 40 ms, state → WebSocket p50 3.3 ms, batched ingestion 24k–50k
+frames/s, and a full 6-hour session's 21 600 frames take 5.4–7.5 MB on disk. The one
+number that still needs the real board is `state` published → device applied.
+
+## If the live demo dies on the day
+
+`docs/demo-fallback.mp4` is a 62-second recording of the real output of `demo.py`
+(10/10 checks, session summary, score). Re-render it after any change:
+
+```bash
+python demo.py --speed 60 --transcript docs/demo-transcript.txt
+python tools/make_demo_video.py
 ```
 
 ## Known limits (deliberate, not forgotten)
@@ -141,3 +165,5 @@ python demo.py --speed 60      # 10/10 checks
 - **Recommendations are rules**, clearly marked, in `analytics.py`. Member 3 replaces them through `POST /api/v1/recommendations` — same table, same shape, no other change.
 - **Voice commands**: the device sends text + optional `intent`; there is no NLU here. If `intent` is present the backend executes it, otherwise it just logs.
 - **Demo time compression** (`--speed`) is honest: the state machine runs on frame timestamps, so alerts and counters match a real session. `started_at` stays wall clock, so the dashboard timer shows real elapsed time.
+- **All measured numbers are loopback numbers** on one Linux box. The only path that needs the real board is `state` published → device applied; everything else is in CONTRACT.md §6 with its measurement.
+- **The reference firmware has never run on hardware.** It compiles clean for `esp32:esp32 4.0.0`; that is the whole claim.

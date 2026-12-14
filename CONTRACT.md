@@ -364,16 +364,22 @@ CREATE TABLE recommendations (
 
 ---
 
-## 6. Timing budget (what "works" means)
+## 6. Timing budget (what "works" means) — and what was measured
 
-| Path | Budget |
-|---|---|
-| vision frame → state recomputed | ≤ 200 ms |
-| state change → MQTT `state` published | ≤ 100 ms |
-| `state` published → device applied | ≤ 300 ms on the lab WiFi |
-| command created → ack recorded | ≤ 2 s (retry once at 5 s) |
-| dashboard WS push after state change | ≤ 100 ms |
-| 1 Hz × 6 h session | must not grow the DB past ~150 MB (frames are ~120 B) |
+Measured 14 Dec 2026 with `tools/bench.py` and `tools/bench_ws.py`, broker + backend +
+device simulator + HTTP client all on one Linux machine over loopback, SQLite in WAL
+mode, no TLS. Raw numbers: `docs/bench.json`. These are the floor, not the lab-WiFi number.
+
+| Path | Budget | Measured | Notes |
+|---|---|---|---|
+| vision frame → state recomputed (POST returns) | ≤ 200 ms | **p50 4.2 ms, p99 7.1–8.0 ms** over 190 s at exactly 1 Hz, 0 errors, 0 requests over 200 ms | one frame per request, which is how the browser sends it |
+| state change → MQTT `state` published | ≤ 100 ms | not separated: the publish happens inside the same request, so it is inside the p99 above | retained, QoS 1 |
+| `state` published → device applied | ≤ 300 ms on the lab WiFi | **not measured** — the device is a simulator on loopback | the only number here that needs the real board |
+| command created → ack recorded | ≤ 2 s | **p50 40 ms, max 56 ms** (10 round trips) | backend → broker → device → ack → backend |
+| dashboard WS push after a state change | ≤ 100 ms | **p50 3.3 ms, p95 3.6 ms** (40 samples) | includes the POST that caused it |
+| frame ingestion, batched | — | **24 000–50 000 frames/s** (300 frames/request) | 6 000 frames in 0.12 s; the two runs differ by cache warmth |
+| 1 Hz × 6 h session on disk | ≤ ~150 MB | **5.4–7.5 MB for 21 600 frames** (150–228 B/frame) | all 21 600 rows written through the API, then the sqlite file measured |
+| backend memory at 1 Hz | — | **48.7 MB steady, +0.1 MB over 100 s** | RSS, 100 frames |
 
 ---
 

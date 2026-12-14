@@ -1,0 +1,52 @@
+{
+  "started_at": "2026-12-14T09:51:54.138Z",
+  "host": "same machine",
+  "python": "3.10.12",
+  "soak": {
+    "seconds": 100,
+    "frames": 100,
+    "errors": 0,
+    "over_200ms": 0,
+    "api_p50_ms": 4.2,
+    "api_p95_ms": 5.1,
+    "api_p99_ms": 7.1,
+    "api_max_ms": 7.9,
+    "rss_start_mb": 48.6,
+    "rss_end_mb": 48.7
+  },
+  "burst": {
+    "frames": 6000,
+    "seconds": 0.12,
+    "frames_per_second": 49565.7
+  },
+  "db": {
+    "frames_written": 21600,
+    "bytes_for_6h": 7503688,
+    "bytes_per_frame": 227.88,
+    "projected_6h_bytes": 4922280,
+    "projected_6h_mb": 4.9
+  },
+  "command_ack_ms": {
+    "p50": 40.3,
+    "max": 53.3
+  },
+  "session_end": {
+    "tracked_seconds": 21607.0,
+    "score": 100.0,
+    "alerts": 1
+  },
+  "health_at_end": {
+    "status": "ok",
+    "version": "1.0.0",
+    "time": "2026-12-14T09:53:40.309Z",
+    "db": "ok",
+    "mqtt": {
+      "enabled": true,
+      "connected": true,
+      "host": "127.0.0.1:1898",
+      "last_error": null
+    },
+    "ws_clients": 0
+  },
+  "finished_at": "2026-12-14T09:53:40.310Z"
+}

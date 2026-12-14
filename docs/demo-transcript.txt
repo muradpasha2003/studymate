@@ -1,0 +1,59 @@
+
+[1/5] broker on :1902 (started)
+[2/5] backend up, mqtt connected, db /tmp/studymate-0xcfw3j3/demo.db
+  [PASS] backend reaches the broker
+[3/5] device simulator started
+  [PASS] device online over MQTT — firmware sim-1.0.0
+[4/5] session ses_dd91c45d7943496aac07 started; playing 60.0x
+  [PASS] session.start command sent to the device
+  [PASS] device acknowledged session.start — acked
+
+== settling in              20s  state=focused  (logical 09:55:31)
+  [09:55:36] accepted=5 state=focused
+
+== deep focus              600s  state=focused  (logical 09:55:51)
+
+== phone / distracted      150s  state=distracted  (logical 10:05:51)
+  [10:05:56] accepted=5 state=distracted
+  [10:07:26] accepted=5 state=distracted  ALERT L1
+
+== back to work            240s  state=focused  (logical 10:08:21)
+  [10:08:26] accepted=5 state=focused
+
+== getting drowsy           90s  state=drowsy  (logical 10:12:21)
+  [10:12:26] accepted=5 state=drowsy
+  [10:12:46] accepted=5 state=drowsy  ALERT L2
+
+== second wind             200s  state=focused  (logical 10:13:51)
+  [10:13:56] accepted=5 state=focused
+
+== left the desk           240s  state=away  (logical 10:17:11)
+  [10:17:16] accepted=5 state=unknown
+  [10:18:16] accepted=5 state=away
+
+== came back               120s  state=focused  (logical 10:21:11)
+  [10:21:16] accepted=5 state=focused
+
+posted 1660 frames
+  [PASS] vision feed finished
+[5/5] checking the chain
+  [PASS] an alert was raised from vision data — 2 alert(s)
+  [PASS] session auto-paused when he left
+  [PASS] every sound command was acknowledged by the device — 2 sound command(s), 2 acked
+
+  session summary
+    focused      19m 43s
+    distracted    2m 30s
+    drowsy        1m 30s
+    away          3m 00s
+    unknown       0m 56s
+    score 76.9   alerts 2
+  [PASS] summary and focus score computed — score 76.9
+  [PASS] device told the session ended — state idle
+
+  recommendations: 1
+    - أحسن تركيز عندك كان يوم 2026-12-14 (نسبة 74%). ذاكر في نفس التوقيت.
+
+============================================================
+10/10 checks passed
+============================================================

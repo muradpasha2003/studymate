@@ -86,8 +86,28 @@ def main() -> int:
     ap.add_argument("--db", default=None, help="sqlite path (default: temp file)")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--quiet-device", action="store_true")
+    ap.add_argument("--transcript", default=None,
+                    help="also write a clean transcript (no child-process noise) to this file")
     args = ap.parse_args()
 
+    if args.transcript:
+        class Tee:
+            def __init__(self, *streams):
+                self.streams = streams
+
+            def write(self, data):
+                for st in self.streams:
+                    st.write(data)
+
+            def flush(self):
+                for st in self.streams:
+                    st.flush()
+
+        _tf = open(args.transcript, "w", encoding="utf-8")
+        sys.stdout = Tee(sys.stdout, _tf)
+        args.quiet_device = True
+
+    child_out = subprocess.DEVNULL if args.transcript else None
     db_path = args.db or os.path.join(tempfile.mkdtemp(prefix="studymate-"), "demo.db")
     base = f"http://127.0.0.1:{args.port}"
     procs = Procs(args.keep)
@@ -97,7 +117,8 @@ def main() -> int:
     try:
         # 1. broker ---------------------------------------------------------
         if not port_open("127.0.0.1", args.broker_port):
-            procs.spawn("broker", [PY, "tools/run_broker.py", "--port", str(args.broker_port)])
+            procs.spawn("broker", [PY, "tools/run_broker.py", "--port", str(args.broker_port)],
+                        stdout=child_out, stderr=child_out)
             started_broker = True
             end = time.time() + 20
             while time.time() < end and not port_open("127.0.0.1", args.broker_port):
@@ -109,7 +130,8 @@ def main() -> int:
         env = {**os.environ, "SM_DB": db_path, "SM_PORT": str(args.port),
                "SM_MQTT_HOST": "127.0.0.1", "SM_MQTT_PORT": str(args.broker_port),
                "SM_MQTT": "1"}
-        procs.spawn("backend", [PY, "-m", "studymate"], env=env)
+        procs.spawn("backend", [PY, "-m", "studymate"], env=env,
+                    stdout=child_out, stderr=child_out)
         health = wait_http(f"{base}/health", 30, lambda b: b["mqtt"]["connected"])
         print(f"[2/5] backend up, mqtt connected, db {db_path}", flush=True)
         check(results, health["mqtt"]["connected"], "backend reaches the broker")
@@ -119,7 +141,7 @@ def main() -> int:
                "--broker", "127.0.0.1", "--port", str(args.broker_port)]
         if args.quiet_device:
             cmd.append("--quiet")
-        procs.spawn("device", cmd)
+        procs.spawn("device", cmd, stdout=child_out, stderr=child_out)
         print("[3/5] device simulator started", flush=True)
 
         with httpx.Client(base_url=base, timeout=10.0) as client:
@@ -160,7 +182,10 @@ def main() -> int:
             r = subprocess.run([PY, "sim/vision_sim.py", "--base-url", base,
                                 "--device-id", args.device_id, "--student-id", student["id"],
                                 "--session-id", session["id"], "--speed", str(args.speed),
-                                "--no-session"], cwd=str(ROOT))
+                                "--no-session"], cwd=str(ROOT),
+                               capture_output=bool(args.transcript), text=True)
+            if args.transcript and r.stdout:
+                print(r.stdout.rstrip(), flush=True)
             check(results, r.returncode == 0, "vision feed finished")
 
             # 5. what the chain produced -----------------------------------
