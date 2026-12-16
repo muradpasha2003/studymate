@@ -491,6 +491,9 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         # there is no phone, and it would stop PHONE_DISTRACTION from ever firing. The model's
         # own pipeline fills what it needs, the way its training data has it.
         model_features = {k: v for k, v in body.features.items() if v is not None}
+        # Storage keeps all 37 keys so a reader never has to guess between "absent" and
+        # "forgot to send it": what was not sent is stored as null.
+        stored_features = {n: body.features.get(n) for n in con.names}
         try:
             prediction = app.state.ml.predict_frame(rt.session_id or "LIVE_SESSION",
                                                     model_features, None, True)
@@ -528,7 +531,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             (rt.session_id, body.device_id, rt.student_id, stream_id, frame_id, ts,
              body.row.get("source"), body.row.get("tracking_quality"), student_state,
              confidence, 1 if feat_rep.complete else 0, jdumps(feat_rep.missing),
-             jdumps(body.features), jdumps(body.row)))
+             jdumps(stored_features), jdumps(body.row)))
 
         if cfg.publish_member4_topic and app.state.bus and app.state.bus.cfg.mqtt_enabled:
             m4 = (prediction or {}).get("member4_state_machine") or {}

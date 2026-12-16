@@ -205,3 +205,21 @@ def test_no_face_row_becomes_away(client, setup):
             "features": v})
     state = client.get(f"/api/v1/devices/{d['id']}/state").json()
     assert state["student_state"] in ("away", "unknown")
+
+
+def test_absent_field_is_stored_as_null_not_missing(client, setup):
+    """A stored row keeps all 37 keys, with null for what the camera did not send."""
+    d, ses = setup["device"], setup["session"]
+    v = vector()
+    del v["phone_present"]
+    del v["hand_count"]
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-n", 1, datetime.now(timezone.utc)), "features": v})
+    assert r.status_code == 200, r.text
+    stored = json.loads(client.app.state.store.one(
+        "SELECT features_json FROM cv_features WHERE stream_id=?", ("stream-n",))["features_json"])
+    assert len(stored) == 37
+    assert stored["phone_present"] is None
+    assert stored["hand_count"] is None
+    assert stored["face_present"] == 1
