@@ -102,16 +102,19 @@ def test_full_vector_is_accepted_and_drives_state(client, setup):
     assert out["state"]["student_state"] == "focused"
 
 
-def test_missing_field_is_rejected_and_named(client, setup):
+def test_missing_field_is_accepted_and_named(client, setup):
+    """A field the camera cannot compute yet is absence, not an error."""
     d, ses = setup["device"], setup["session"]
     v = vector()
     del v["gaze_direction"]
     r = client.post("/api/v1/cv/features", json={
         "device_id": d["id"], "session_id": ses["id"],
         "row": row("stream-b", 1, datetime.now(timezone.utc)), "features": v})
-    assert r.status_code == 422
-    detail = r.json()["error"]["details"]["vector"]
-    assert "gaze_direction" in detail["missing"]
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["accepted"] is True
+    assert body["vector_complete"] is False
+    assert "gaze_direction" in body["missing_fields"]
 
 
 def test_extra_field_is_rejected(client, setup):
@@ -125,15 +128,34 @@ def test_extra_field_is_rejected(client, setup):
     assert "something_new" in r.json()["error"]["details"]["vector"]["unknown"]
 
 
-def test_partial_11_field_vector_is_rejected_not_silently_accepted(client, setup):
+def test_27_field_camera_vector_is_accepted_with_ten_missing(client, setup):
+    """The real camera emits 27 of 37 today; the backend must ingest it and say what is absent."""
     d, ses = setup["device"], setup["session"]
-    partial = {k: v for k, v in vector().items()
-               if k in ("face_present", "no_of_face", "face_x", "face_y", "face_w", "face_h",
-                        "face_conf", "head_pose", "head_pitch", "head_yaw", "head_roll")}
+    ten = {"hand_count", "left_hand_x", "left_hand_y", "right_hand_x", "right_hand_y",
+           "hand_obj_interaction", "phone_present", "phone_loc_x", "phone_loc_y", "phone_conf"}
+    partial = {k: v for k, v in vector().items() if k not in ten}
+    assert len(partial) == 27
     r = client.post("/api/v1/cv/features", json={
         "device_id": d["id"], "session_id": ses["id"],
         "row": row("stream-d", 1, datetime.now(timezone.utc)), "features": partial})
-    assert r.status_code == 422
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["accepted"] is True
+    assert body["vector_complete"] is False
+    assert set(body["missing_fields"]) == ten
+    assert body["state"]["omitted_from_model"] == sorted(ten) or set(body["state"]["omitted_from_model"]) == ten
+
+
+def test_absent_phone_is_not_zero_filled(client, setup):
+    """phone_present absent must not become 0 — that would be a claim there is no phone."""
+    d, ses = setup["device"], setup["session"]
+    v = vector()
+    del v["phone_present"]
+    body = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-z", 1, datetime.now(timezone.utc)), "features": v}).json()
+    assert "phone_present" in body["missing_fields"]
+    assert "phone_present" in body["state"]["omitted_from_model"]
 
 
 def test_same_stream_and_frame_is_idempotent(client, setup):
@@ -146,19 +168,30 @@ def test_same_stream_and_frame_is_idempotent(client, setup):
     assert second["accepted"] is False and second["duplicate"] is True
 
 
-def test_nullable_field_may_be_null_but_required_one_may_not(client, setup):
+def test_null_value_is_absence_and_is_reported(client, setup):
     d, ses = setup["device"], setup["session"]
     ok = vector(phone_loc_x=None, phone_loc_y=None, phone_conf=None)
     r = client.post("/api/v1/cv/features", json={
         "device_id": d["id"], "session_id": ses["id"],
         "row": row("stream-f", 1, datetime.now(timezone.utc)), "features": ok})
     assert r.status_code == 200, r.text
-    bad = vector(face_conf=None)
+    nulled = vector(face_conf=None)
     r2 = client.post("/api/v1/cv/features", json={
         "device_id": d["id"], "session_id": ses["id"],
-        "row": row("stream-g", 1, datetime.now(timezone.utc)), "features": bad})
-    assert r2.status_code == 422
-    assert "face_conf" in r2.json()["error"]["details"]["vector"]["missing"]
+        "row": row("stream-g", 1, datetime.now(timezone.utc)), "features": nulled})
+    assert r2.status_code == 200, r2.text
+    assert "face_conf" in r2.json()["missing_fields"]
+
+
+def test_wrong_unit_is_still_rejected(client, setup):
+    """Degrees instead of degrees x 1e-3 stays a hard error even in partial mode."""
+    d, ses = setup["device"], setup["session"]
+    v = vector(head_yaw=8.791)
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-u", 1, datetime.now(timezone.utc)), "features": v})
+    assert r.status_code == 422
+    assert any("degrees" in d for d in r.json()["error"]["details"]["vector"]["out_of_range"])
 
 
 def test_no_face_row_becomes_away(client, setup):

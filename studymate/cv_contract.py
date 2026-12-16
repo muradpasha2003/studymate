@@ -81,12 +81,15 @@ class CvContract:
         return rep
 
     # --------------------------------------------------------------- vector
-    def check_features(self, features: dict[str, Any]) -> FeatureReport:
+    def check_features(self, features: dict[str, Any], require_all: bool = True) -> FeatureReport:
         """Validate a feature vector against the contract.
 
-        With names loaded: every name required, unknown names rejected, types, enums and
-        ranges checked. Without names: exactly `count` numeric keys, so the shape cannot
-        silently shrink before Member 3's list arrives.
+        require_all=False is the real-camera mode: a field the CV side cannot compute yet
+        is reported in `missing` but is NOT an error. Unknown names, wrong types and wrong
+        units are always errors — absence is not a claim, a wrong value is.
+
+        With names loaded: every name checked. Without names: exactly `count` numeric keys,
+        so the shape cannot silently shrink before Member 3's list arrives.
         """
         rep = FeatureReport()
         if not isinstance(features, dict):
@@ -106,7 +109,7 @@ class CvContract:
                     rep.missing.append(f"<{delta} field(s) short of {self.count}>")
                 else:
                     rep.unknown.append(f"<{-delta} field(s) over {self.count}>")
-            rep.ok = not (rep.missing or rep.unknown or rep.bad_type)
+            rep.ok = not (rep.unknown or rep.bad_type) and (not rep.missing or not require_all)
             return rep
 
         for name in features:
@@ -142,7 +145,8 @@ class CvContract:
                 else:
                     rep.out_of_range.append(name)
 
-        rep.ok = not (rep.missing or rep.unknown or rep.bad_type or rep.out_of_range)
+        hard_fail = bool(rep.unknown or rep.bad_type or rep.out_of_range)
+        rep.ok = not hard_fail and (not rep.missing or not require_all)
         return rep
 
     def describe(self) -> dict:

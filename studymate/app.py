@@ -408,7 +408,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
     @app.post("/api/v1/predict/frame")
     def predict_frame(payload: dict):
-        rep = contract().check_features(payload.get("features") or {})
+        rep = contract().check_features(payload.get("features") or {}, require_all=False)
         if not rep.ok:
             fail(422, "contract_violation", "Feature payload does not match the contract",
                  {"vector": rep.as_dict()})
@@ -428,7 +428,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             fail(422, "unprocessable", "frames is required")
         bad = []
         for i, fr in enumerate(frames):
-            rep = contract().check_features(fr if isinstance(fr, dict) else {})
+            rep = contract().check_features(fr if isinstance(fr, dict) else {},
+                                            require_all=False)
             if not rep.ok:
                 bad.append({"index": i, "vector": rep.as_dict()})
         if bad:
@@ -459,7 +460,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         """One CV row plus the 37-field vector. Validated against the contract, never shrunk."""
         con = contract()
         row_rep = con.check_row(body.row)
-        feat_rep = con.check_features(body.features)
+        feat_rep = con.check_features(body.features, require_all=False)
         if not row_rep.ok or not feat_rep.ok:
             fail(422, "contract_violation",
                  "Feature payload does not match contracts/cv_features_v1.json",
@@ -486,8 +487,10 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
 
         prediction = None
         model_state = "unavailable"
-        nulls_filled = [k for k, v in body.features.items() if v is None]
-        model_features = {k: (0.0 if v is None else v) for k, v in body.features.items()}
+        # Absent fields are OMITTED, never zeroed: a zero for phone_present is a claim that
+        # there is no phone, and it would stop PHONE_DISTRACTION from ever firing. The model's
+        # own pipeline fills what it needs, the way its training data has it.
+        model_features = {k: v for k, v in body.features.items() if v is not None}
         try:
             prediction = app.state.ml.predict_frame(rt.session_id or "LIVE_SESSION",
                                                     model_features, None, True)
@@ -543,7 +546,8 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                           "alert_level": rt.alert_level, "alert_active": rt.alert_active,
                           "model_state": model_state,
                           "granular_state": ((prediction or {}).get("prediction") or {}).get("granular_state"),
-                          "nulls_filled_for_model": nulls_filled}}
+                          "sent_to_model": len(model_features),
+                          "omitted_from_model": feat_rep.missing}}
 
     # ---------------------------------------------------------- websocket
     @app.websocket("/api/v1/live")
