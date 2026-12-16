@@ -17,10 +17,13 @@ from .bus import MqttBridge
 from .config import SETTINGS, Settings
 from .db import Store, jdumps, jloads
 from .engine import Engine, iso, new_id, now
+from .cv_contract import contract
 from .hub import LiveHub
+from .ml_client import MlClient, MlUnavailable
 from .schemas import (
-    Command, CommandIn, Device, DeviceIn, DeviceState, Event, FeedbackIn, FramesIn,
-    FramesOut, RecommendationIn, Session, SessionIn, SessionSummary, Student, StudentIn,
+    Command, CommandIn, CvFeaturesIn, CvFeaturesOut, Device, DeviceIn, DeviceState, Event,
+    FeedbackIn, Frame, FramesIn, FramesOut, RecommendationIn, Session, SessionIn,
+    SessionSummary, Student, StudentIn,
 )
 
 log = logging.getLogger("studymate.api")
@@ -31,6 +34,24 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 def fail(status: int, code: str, message: str, details: dict | None = None):
     raise HTTPException(status_code=status, detail={"code": code, "message": message,
                                                     "details": details or {}})
+
+
+def _state_from_row(row: dict) -> str:
+    """Fallback used ONLY when Member 3's service is unreachable.
+
+    A geometric heuristic, not the model; the response reports model_state=unavailable.
+    """
+    if not row.get("face_detected"):
+        return "away"
+    if not row.get("pose_valid", True):
+        return "unknown"
+    pitch = row.get("pitch") or 0.0
+    yaw = row.get("yaw") or 0.0
+    if pitch > 25:
+        return "drowsy"
+    if abs(yaw) > 20:
+        return "distracted"
+    return "focused"
 
 
 def create_app(cfg: Settings | None = None) -> FastAPI:
@@ -44,6 +65,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         engine = Engine(store, bus, hub, cfg)
         app.state.store, app.state.hub, app.state.bus, app.state.engine = store, hub, bus, engine
         app.state.cfg = cfg
+        app.state.ml = MlClient(cfg.ml_url, cfg.ml_timeout_s)
 
         async def dispatch(leaf: str, device_id: str, payload: dict) -> None:
             try:
@@ -358,6 +380,170 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         st.run("UPDATE recommendations SET accepted=? WHERE id=?",
                (1 if body.accepted else 0, rec_id))
         return {"id": rec_id, "accepted": body.accepted}
+
+    # ------------------------------------------------- Member 3 contract
+    # The contract names these seven endpoints on the backend; the model work happens
+    # in Member 3's service. Anything unavailable is reported as unavailable.
+
+    @app.get("/api/v1/health")
+    def api_health():
+        st: Store = app.state.store
+        st.scalar("SELECT 1")
+        ml = app.state.ml.status()
+        return {"status": "ok", "version": VERSION, "time": iso(now()),
+                "db": "ok",
+                "mqtt": {"enabled": cfg.mqtt_enabled,
+                         "connected": app.state.bus.connected,
+                         "host": f"{cfg.mqtt_host}:{cfg.mqtt_port}"},
+                "model": {"service": cfg.ml_url, "reachable": ml["reachable"],
+                          **({"reason": ml["reason"]} if not ml["reachable"] else {})},
+                "cv_contract": contract().describe()}
+
+    @app.get("/api/v1/model/metrics")
+    def model_metrics():
+        try:
+            return app.state.ml.metrics()
+        except MlUnavailable as exc:
+            fail(503, "model_unavailable", str(exc.reason))
+
+    @app.post("/api/v1/predict/frame")
+    def predict_frame(payload: dict):
+        rep = contract().check_features(payload.get("features") or {})
+        if not rep.ok:
+            fail(422, "contract_violation", "Feature payload does not match the contract",
+                 {"vector": rep.as_dict()})
+        try:
+            return app.state.ml.predict_frame(
+                payload.get("session_id", "LIVE_SESSION"),
+                payload.get("features") or {},
+                payload.get("pir_motion"),
+                payload.get("use_temporal_smoothing", True))
+        except MlUnavailable as exc:
+            fail(503, "model_unavailable", str(exc.reason))
+
+    @app.post("/api/v1/predict/batch")
+    def predict_batch(payload: dict):
+        frames = payload.get("frames") or []
+        if not frames:
+            fail(422, "unprocessable", "frames is required")
+        bad = []
+        for i, fr in enumerate(frames):
+            rep = contract().check_features(fr if isinstance(fr, dict) else {})
+            if not rep.ok:
+                bad.append({"index": i, "vector": rep.as_dict()})
+        if bad:
+            fail(422, "contract_violation",
+                 f"{len(bad)} frame(s) do not match the contract", {"frames": bad[:5]})
+        try:
+            return app.state.ml.predict_batch(payload.get("session_id", "BATCH_SESSION"),
+                                              frames,
+                                              payload.get("use_temporal_smoothing", True))
+        except MlUnavailable as exc:
+            fail(503, "model_unavailable", str(exc.reason))
+
+    @app.post("/api/v1/analyze/session")
+    def analyze_session(payload: dict):
+        frames = payload.get("frames") or []
+        if not frames:
+            fail(422, "unprocessable", "frames is required")
+        try:
+            return app.state.ml.analyze_session(payload.get("session_id", "STUDY_SESSION"),
+                                                frames,
+                                                float(payload.get("frame_interval_sec", 0.5)))
+        except MlUnavailable as exc:
+            fail(503, "model_unavailable", str(exc.reason))
+
+    # ------------------------------------------------- CV feature ingestion
+    @app.post("/api/v1/cv/features", response_model=CvFeaturesOut)
+    def cv_features(body: CvFeaturesIn):
+        """One CV row plus the 37-field vector. Validated against the contract, never shrunk."""
+        con = contract()
+        row_rep = con.check_row(body.row)
+        feat_rep = con.check_features(body.features)
+        if not row_rep.ok or not feat_rep.ok:
+            fail(422, "contract_violation",
+                 "Feature payload does not match contracts/cv_features_v1.json",
+                 {"row": row_rep.as_dict(), "vector": feat_rep.as_dict()})
+
+        engine: Engine = app.state.engine
+        store: Store = app.state.store
+        if not store.one("SELECT id FROM devices WHERE id=?", (body.device_id,)):
+            fail(404, "not_found", f"Device {body.device_id} does not exist")
+        rt = engine.runtime(body.device_id)
+        if body.session_id and body.session_id != rt.session_id:
+            fail(409, "session_mismatch", "session_id does not match the running session")
+
+        stream_id = str(body.row.get("stream_id"))
+        frame_id = int(body.row.get("frame_id") or 0)
+        dup = store.one("SELECT id FROM cv_features WHERE stream_id=? AND frame_id=?",
+                        (stream_id, frame_id))
+        if dup:
+            return {"accepted": False, "duplicate": True, "frame_id": frame_id,
+                    "session_id": rt.session_id, "contract_complete": con.complete,
+                    "vector_complete": feat_rep.complete, "missing_fields": feat_rep.missing,
+                    "state": {"student_state": rt.state, "since": rt.state_since,
+                              "alert_level": rt.alert_level, "alert_active": rt.alert_active}}
+
+        prediction = None
+        model_state = "unavailable"
+        nulls_filled = [k for k, v in body.features.items() if v is None]
+        model_features = {k: (0.0 if v is None else v) for k, v in body.features.items()}
+        try:
+            prediction = app.state.ml.predict_frame(rt.session_id or "LIVE_SESSION",
+                                                    model_features, None, True)
+            model_state = "ok"
+        except MlUnavailable as exc:
+            log.warning("model unavailable, ingesting without a prediction: %s", exc.reason)
+
+        if body.state:
+            student_state = body.state
+            confidence = body.confidence or 0.0
+        elif prediction:
+            granular = (prediction.get("prediction") or {}).get("granular_state", "UNCERTAIN")
+            student_state = con.states.get(granular, {}).get("student_state", "unknown")
+            confidence = float((prediction.get("prediction") or {}).get("confidence") or 0.0)
+        else:
+            student_state = _state_from_row(body.row)
+            confidence = float(body.row.get("face_confidence") or 0.0)
+
+        ts = str(body.row.get("timestamp") or iso(now()))
+        engine.push_frames(FramesIn(
+            device_id=body.device_id, session_id=rt.session_id,
+            frames=[Frame(ts=ts,
+                          face_present=bool(body.row.get("face_detected", True)),
+                          face_count=int(body.row.get("face_count") or 1),
+                          head_yaw=body.row.get("yaw"),
+                          head_pitch=body.row.get("pitch"),
+                          state=student_state,
+                          confidence=max(0.0, min(1.0, confidence)),
+                          source=str(body.row.get("source") or "webcam"))]))
+
+        store.run(
+            "INSERT INTO cv_features (session_id,device_id,student_id,stream_id,frame_id,ts,source,"
+            "tracking_quality,state,confidence,complete,missing_json,features_json,raw_json)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (rt.session_id, body.device_id, rt.student_id, stream_id, frame_id, ts,
+             body.row.get("source"), body.row.get("tracking_quality"), student_state,
+             confidence, 1 if feat_rep.complete else 0, jdumps(feat_rep.missing),
+             jdumps(body.features), jdumps(body.row)))
+
+        if cfg.publish_member4_topic and app.state.bus and app.state.bus.cfg.mqtt_enabled:
+            m4 = (prediction or {}).get("member4_state_machine") or {}
+            app.state.bus.publish_member4(body.device_id, {
+                "device_id": body.device_id, "ts": ts, "session_id": rt.session_id,
+                "student_state": student_state, "model_state": model_state,
+                **{k: m4.get(k) for k in ("device_mode", "lcd_eye_expression",
+                                          "rgb_led_color", "rgb_hex", "speaker_track",
+                                          "alert_level")}})
+
+        return {"accepted": True, "duplicate": False, "frame_id": frame_id,
+                "session_id": rt.session_id, "contract_complete": con.complete,
+                "vector_complete": feat_rep.complete, "missing_fields": feat_rep.missing,
+                "state": {"student_state": student_state, "since": rt.state_since,
+                          "alert_level": rt.alert_level, "alert_active": rt.alert_active,
+                          "model_state": model_state,
+                          "granular_state": ((prediction or {}).get("prediction") or {}).get("granular_state"),
+                          "nulls_filled_for_model": nulls_filled}}
 
     # ---------------------------------------------------------- websocket
     @app.websocket("/api/v1/live")

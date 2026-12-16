@@ -364,6 +364,49 @@ CREATE TABLE recommendations (
 
 ---
 
+## 5b. The CV feature seam (Member 2 -> Member 3 -> backend)
+
+Source of truth: `contracts/cv_features_v1.json`, which is Member 3's
+`team_integration_contracts.json -> upstream_inputs.member2_cv_full_v3_schema.required_fields`,
+verbatim and in order, with the value space taken from the shipped fixtures
+(`contracts/cv_fixtures_v3.json`).
+
+- **37 fields, fixed order.** The order is the model's input order, not a schema detail.
+- `POST /api/v1/cv/features` takes `{device_id, session_id?, row, features}`: `row` is the CV
+  row Hagar's app emits today, `features` is the 37-field vector.
+- Validation is strict: a missing field, an unknown field, a wrong type or an out-of-range
+  value is a **422 that names the field**. Nothing is dropped silently, and the schema never
+  shrinks to what the camera happens to emit.
+- `GET /api/v1/health` reports `cv_contract.count = 37` and whether the names are loaded.
+
+Two traps, both of which fail *quietly* if the backend does not guard them:
+
+1. **`head_pitch`, `head_yaw`, `head_roll` are degrees x 1e-3, not degrees.** A frame sent in
+   whole degrees (8.791 instead of 0.008791) is rejected with a message saying so. The model
+   would otherwise accept it and return confident nonsense.
+2. **`head_pose` is categorical** (`forward|down|left|right|up|MISSING`) and exists *alongside*
+   the numeric `head_pitch/yaw/roll`. Both are required; do not derive one from the other and
+   do not default it when the pose is invalid. `MISSING` is a literal string, not null.
+   Same for `gaze_direction`.
+
+Other unit facts that are easy to get wrong: `face_conf` is 0-100 (not 0-1), `gazePoint_x/y`
+are screen pixels (Member 3 divides by 1280/720), and `hand_obj_interaction` is only
+meaningful when both the hand and phone models ran.
+
+### The seven endpoints the contract names on the backend
+
+`GET /`, `GET /docs`, `GET /api/v1/health`, `GET /api/v1/model/metrics`,
+`POST /api/v1/predict/frame`, `POST /api/v1/predict/batch`, `POST /api/v1/analyze/session`.
+
+The three prediction routes delegate to Member 3's model service (`SM_ML_URL`, default
+`http://127.0.0.1:8001`) and validate the payload first. If that service is down the backend
+returns **503 `model_unavailable`** with the reason — it never invents a prediction.
+
+Known limitation in Member 3's service today: it returns **500 on JSON `null`** in a nullable
+field, because its preprocessing hits an object-dtype column. The backend keeps the truth
+(`null`) in the database, fills `0.0` only for the model call, and reports the filled field
+names in `nulls_filled_for_model`. Their fix, not ours.
+
 ## 6. Timing budget (what "works" means) — and what was measured
 
 Measured 14 Dec 2026 with `tools/bench.py` and `tools/bench_ws.py`, broker + backend +

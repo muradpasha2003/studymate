@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS commands (
   type TEXT NOT NULL, params_json TEXT NOT NULL DEFAULT '{}',
   status TEXT NOT NULL, created_at TEXT NOT NULL, acked_at TEXT, error TEXT);
 
+CREATE TABLE IF NOT EXISTS cv_features (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id TEXT, device_id TEXT, student_id TEXT,
+  stream_id TEXT NOT NULL, frame_id INTEGER NOT NULL,
+  ts TEXT NOT NULL, source TEXT, tracking_quality TEXT,
+  state TEXT, confidence REAL,
+  complete INTEGER NOT NULL, missing_json TEXT NOT NULL DEFAULT '[]',
+  features_json TEXT NOT NULL, raw_json TEXT NOT NULL,
+  UNIQUE(stream_id, frame_id));
+CREATE INDEX IF NOT EXISTS idx_cv_session_ts ON cv_features(session_id, ts);
+
 CREATE TABLE IF NOT EXISTS recommendations (
   id TEXT PRIMARY KEY, student_id TEXT NOT NULL, session_id TEXT,
   created_at TEXT NOT NULL, kind TEXT NOT NULL,

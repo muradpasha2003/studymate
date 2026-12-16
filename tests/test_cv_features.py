@@ -1,0 +1,174 @@
+"""The 37-field seam: shape, contract violations, idempotency, degraded mode."""
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from studymate.app import create_app
+from studymate.config import Settings
+
+ROOT = Path(__file__).resolve().parent.parent
+CONTRACT = json.loads((ROOT / "contracts" / "cv_features_v1.json").read_text())
+NAMES = [f["name"] for f in CONTRACT["feature_vector"]["fields"]]
+
+
+@pytest.fixture()
+def client(tmp_path):
+    # a dead ML port on purpose: this file tests the backend without Member 3's service
+    cfg = Settings(db_path=str(tmp_path / "cv.db"), mqtt_enabled=False,
+                   ml_url="http://127.0.0.1:9", ml_timeout_s=0.5)
+    app = create_app(cfg)
+    with TestClient(app) as c:
+        yield c
+
+
+@pytest.fixture()
+def setup(client):
+    s = client.post("/api/v1/students", json={"name": "cv"}).json()
+    d = client.post("/api/v1/devices", json={"device_id": "esp32-cv", "student_id": s["id"],
+                                             "name": "desk"}).json()
+    ses = client.post("/api/v1/sessions", json={"student_id": s["id"], "device_id": d["id"]}).json()
+    return {"student": s, "device": d, "session": ses}
+
+
+def vector(**over):
+    """A valid frame in the contract's real value space (see the shipped fixtures)."""
+    v = {name: 0.0 for name in NAMES}
+    v.update({"face_present": 1, "no_of_face": 1, "face_x": 230.0, "face_y": 126.0,
+              "face_w": 165.0, "face_h": 188.0, "face_conf": 95.0,
+              "head_pitch": 0.005, "head_yaw": -0.003, "head_roll": 0.0001,
+              "head_pose": "forward", "gaze_direction": "center",
+              "gaze_on_screen": 1, "phone_present": 0, "hand_count": 0,
+              "hand_obj_interaction": 0, "phone_conf": 0.0,
+              "gazePoint_x": 640.0, "gazePoint_y": 360.0})
+    v.update(over)
+    return v
+
+
+def row(stream: str, frame_id: int, ts: datetime, face=True, yaw=-3.0, pitch=5.0):
+    return {"schema_version": "1.0", "timestamp": ts.isoformat().replace("+00:00", "Z"),
+            "stream_id": stream, "source": "synthetic", "frame_id": frame_id,
+            "frame_width": 640, "frame_height": 480, "face_detected": face,
+            "face_count": 1 if face else 0, "pose_valid": face,
+            "yaw": yaw if face else None, "pitch": pitch if face else None, "roll": 0.0,
+            "relative_yaw": 0.0, "relative_pitch": 0.0, "relative_roll": 0.0,
+            "face_bbox": [230, 126, 165, 188] if face else None,
+            "face_confidence": 0.95 if face else None,
+            "tracking_quality": "good" if face else "no_face", "fps": 24.0}
+
+
+def test_contract_file_is_the_models_order():
+    assert len(NAMES) == 37
+    assert NAMES[0] == "face_present"
+    assert NAMES[-1] == "pupil_right_y"
+    assert NAMES.index("hand_obj_interaction") == 20
+    assert NAMES.index("head_pose") == 21
+    assert NAMES.index("phone_present") == 25
+
+
+def test_health_reports_model_and_contract(client):
+    body = client.get("/api/v1/health").json()
+    assert body["status"] == "ok"
+    assert body["model"]["reachable"] is False
+    assert body["cv_contract"]["count"] == 37
+    assert body["cv_contract"]["complete"] is True
+
+
+def test_predict_endpoints_say_unavailable_instead_of_guessing(client):
+    r = client.post("/api/v1/predict/frame", json={"session_id": "s", "features": vector()})
+    assert r.status_code == 503
+    assert r.json()["error"]["code"] == "model_unavailable"
+    assert client.get("/api/v1/model/metrics").status_code == 503
+
+
+def test_full_vector_is_accepted_and_drives_state(client, setup):
+    d, ses = setup["device"], setup["session"]
+    t0 = datetime(2026, 12, 16, 20, 0, tzinfo=timezone.utc)
+    out = None
+    for i in range(6):
+        out = client.post("/api/v1/cv/features", json={
+            "device_id": d["id"], "session_id": ses["id"],
+            "row": row("stream-a", i + 1, t0 + timedelta(seconds=i)),
+            "features": vector()}).json()
+    assert out["accepted"] is True
+    assert out["vector_complete"] is True
+    assert out["contract_complete"] is True
+    assert out["state"]["model_state"] == "unavailable"
+    assert out["state"]["student_state"] == "focused"
+
+
+def test_missing_field_is_rejected_and_named(client, setup):
+    d, ses = setup["device"], setup["session"]
+    v = vector()
+    del v["gaze_direction"]
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-b", 1, datetime.now(timezone.utc)), "features": v})
+    assert r.status_code == 422
+    detail = r.json()["error"]["details"]["vector"]
+    assert "gaze_direction" in detail["missing"]
+
+
+def test_extra_field_is_rejected(client, setup):
+    d, ses = setup["device"], setup["session"]
+    v = vector()
+    v["something_new"] = 1.0
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-c", 1, datetime.now(timezone.utc)), "features": v})
+    assert r.status_code == 422
+    assert "something_new" in r.json()["error"]["details"]["vector"]["unknown"]
+
+
+def test_partial_11_field_vector_is_rejected_not_silently_accepted(client, setup):
+    d, ses = setup["device"], setup["session"]
+    partial = {k: v for k, v in vector().items()
+               if k in ("face_present", "no_of_face", "face_x", "face_y", "face_w", "face_h",
+                        "face_conf", "head_pose", "head_pitch", "head_yaw", "head_roll")}
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-d", 1, datetime.now(timezone.utc)), "features": partial})
+    assert r.status_code == 422
+
+
+def test_same_stream_and_frame_is_idempotent(client, setup):
+    d, ses = setup["device"], setup["session"]
+    body = {"device_id": d["id"], "session_id": ses["id"],
+            "row": row("stream-e", 7, datetime.now(timezone.utc)), "features": vector()}
+    first = client.post("/api/v1/cv/features", json=body).json()
+    second = client.post("/api/v1/cv/features", json=body).json()
+    assert first["accepted"] is True and first["duplicate"] is False
+    assert second["accepted"] is False and second["duplicate"] is True
+
+
+def test_nullable_field_may_be_null_but_required_one_may_not(client, setup):
+    d, ses = setup["device"], setup["session"]
+    ok = vector(phone_loc_x=None, phone_loc_y=None, phone_conf=None)
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-f", 1, datetime.now(timezone.utc)), "features": ok})
+    assert r.status_code == 200, r.text
+    bad = vector(face_conf=None)
+    r2 = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-g", 1, datetime.now(timezone.utc)), "features": bad})
+    assert r2.status_code == 422
+    assert "face_conf" in r2.json()["error"]["details"]["vector"]["missing"]
+
+
+def test_no_face_row_becomes_away(client, setup):
+    d, ses = setup["device"], setup["session"]
+    t0 = datetime(2026, 12, 16, 21, 0, tzinfo=timezone.utc)
+    v = vector(face_present=0.0, no_of_face=0.0, face_conf=0.0)
+    for i in range(4):
+        client.post("/api/v1/cv/features", json={
+            "device_id": d["id"], "session_id": ses["id"],
+            "row": row("stream-h", i + 1, t0 + timedelta(seconds=i), face=False),
+            "features": v})
+    state = client.get(f"/api/v1/devices/{d['id']}/state").json()
+    assert state["student_state"] in ("away", "unknown")

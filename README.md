@@ -132,6 +132,23 @@ docs/dashboard.png     screenshot of the running dashboard
 | `SM_MIN_CONF` | 0.5 | below this the frame is `unknown` |
 | `SM_DEVICE_TIMEOUT` | 90 | device marked offline |
 
+## The 37-feature seam (Member 2 -> Member 3 -> device)
+
+`contracts/cv_features_v1.json` is the contract: 37 fields, Member 3's order and units.
+`POST /api/v1/cv/features` validates every field and never shrinks the schema.
+
+```bash
+# with Member 3's service running on :8001
+python tools/e2e_ml.py --ml-dir "/path/to/StudyMate (Member3)"   # 7/7 checks, real LightGBM
+python tools/synth_features.py --speed 10                        # 220 synthetic vectors, 1 Hz
+python -m pytest tests/ -q                                       # 33 tests
+```
+
+Measured tonight with the real model: 220 synthetic 37-field vectors produced
+focused -> distracted -> drowsy -> away through the device state machine, 4 transitions,
+all six shipped fixtures return their expected granular state, and a frame sent in whole
+degrees instead of degrees x 1e-3 is refused with 422 instead of being answered.
+
 ## Tests and measurements
 
 ```bash

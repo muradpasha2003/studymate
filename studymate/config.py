@@ -44,6 +44,11 @@ class Settings:
     cooldown_nudge_s: int = _env("SM_COOLDOWN_NUDGE", 300)
     cooldown_alert_s: int = _env("SM_COOLDOWN_ALERT", 120)
     cooldown_break_s: int = _env("SM_COOLDOWN_BREAK", 600)
+    # member 3 model service (contract: member5_backend_rest_endpoints delegate here)
+    ml_url: str = _env("SM_ML_URL", "http://127.0.0.1:8001")
+    ml_timeout_s: float = _env("SM_ML_TIMEOUT", 5.0)
+    # compatibility publish for Member 4's contract topic
+    publish_member4_topic: bool = _env("SM_PUBLISH_M4", True)
     # housekeeping
     idle_end_s: int = _env("SM_IDLE_END", 1800)
     sweep_s: int = _env("SM_SWEEP", 30)

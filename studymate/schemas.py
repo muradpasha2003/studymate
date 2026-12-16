@@ -170,3 +170,24 @@ class RecommendationIn(BaseModel):
 
 class FeedbackIn(BaseModel):
     accepted: bool
+
+
+class CvFeaturesIn(BaseModel):
+    """One CV feature row plus the 37-field vector Member 3's model consumes."""
+    device_id: str
+    session_id: str | None = None
+    row: dict[str, Any]
+    features: dict[str, Any]
+    state: StudentState | None = None
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+
+
+class CvFeaturesOut(BaseModel):
+    accepted: bool
+    duplicate: bool = False
+    frame_id: int
+    session_id: str | None = None
+    contract_complete: bool
+    vector_complete: bool
+    missing_fields: list[str] = Field(default_factory=list)
+    state: dict[str, Any] = Field(default_factory=dict)

@@ -118,3 +118,11 @@ class MqttBridge:
 
     def publish_cmd(self, device_id: str, cmd: dict) -> bool:
         return self._pub(f"{BASE}/dev/{device_id}/cmd", cmd, 1, False)
+
+    def publish_member4(self, device_id: str, payload: dict) -> bool:
+        """Member 4's own contract topic (studymate/{device_id}/actuators/state).
+
+        Published alongside our v1 topic so whichever one the device firmware
+        implemented, it gets the state.
+        """
+        return self._pub(f"studymate/{device_id}/actuators/state", payload, 1, True)
