@@ -141,7 +141,7 @@ docs/dashboard.png     screenshot of the running dashboard
 # with Member 3's service running on :8001
 python tools/e2e_ml.py --ml-dir "/path/to/StudyMate (Member3)"   # 7/7 checks, real LightGBM
 python tools/synth_features.py --speed 10                        # 220 synthetic vectors, 1 Hz
-python -m pytest tests/ -q                                       # 39 tests
+python -m pytest tests/ -q                                       # 41 tests
 ```
 
 Measured tonight with the real model: 220 synthetic 37-field vectors produced

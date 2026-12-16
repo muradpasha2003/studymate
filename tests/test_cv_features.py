@@ -284,28 +284,50 @@ class _FakeMl:
                 "member4_state_machine": self.m4}
 
 
-def test_the_contract_wins_where_member3s_answer_differs(client, setup):
-    """Member 3 returns speaker_track NONE for PHONE_DISTRACTION; the contract names a
-    prompt. One presentation is published, the contract's, and the gap is named."""
+def _post_phone(client, setup, stream, gate, speaker):
     d, ses = setup["device"], setup["session"]
     rec = _Recorder()
     client.app.state.bus = rec
     client.app.state.ml = _FakeMl("PHONE_DISTRACTION", {
         "device_mode": "PHONE_ALERT", "lcd_eye_expression": "STERN_GLARE_EYES",
         "rgb_led_color": "RED", "rgb_hex": "#EF4444",
-        "speaker_track": "NONE", "alert_level": 3})
+        "speaker_track": speaker, "alert_level": 3,
+        "should_trigger_audio_alert": gate})
     r = client.post("/api/v1/cv/features", json={
         "device_id": d["id"], "session_id": ses["id"],
-        "row": row("stream-p", 1, datetime.now(timezone.utc)), "features": vector()})
+        "row": row(stream, 1, datetime.now(timezone.utc)), "features": vector()})
     assert r.status_code == 200, r.text
     payload = rec.member4[-1][1]
-    assert payload["presentation_source"] == "contract"
+    state = client.get(f"/api/v1/devices/{d['id']}/state").json()
+    return payload, state
+
+
+def test_audio_gate_closed_means_nothing_to_play(client, setup):
+    """Member 3 keeps speaker_track NONE until its gate opens. That is not a disagreement:
+    the contract says which track, the model says whether it plays now."""
+    payload, state = _post_phone(client, setup, "stream-p1", gate=False, speaker="NONE")
+    assert payload["speaker_track"] == "NONE"
+    assert payload["model_disagrees_on"] == []
     assert payload["device_mode"] == "PHONE_ALERT"
+    assert state["actuators"]["speaker_track"] == "NONE"
+    assert state["actuators"]["device_mode"] == "PHONE_ALERT"
+
+
+def test_audio_gate_open_plays_the_contracts_track(client, setup):
+    payload, state = _post_phone(client, setup, "stream-p2", gate=True,
+                                 speaker="PUT_PHONE_AWAY_PROMPT")
+    assert payload["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
+    assert payload["model_disagrees_on"] == []
+    assert state["actuators"]["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
+
+
+def test_a_real_disagreement_is_visible_not_silent(client, setup):
+    """Gate open but the model names no track: the contract's track is published and the
+    gap is named in the payload."""
+    payload, state = _post_phone(client, setup, "stream-p3", gate=True, speaker="NONE")
     assert payload["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
     assert payload["model_disagrees_on"] == ["speaker_track"]
-    state = client.get(f"/api/v1/devices/{d['id']}/state").json()
     assert state["led"]["color"] == "#EF4444"
-    assert state["actuators"]["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
     assert state["actuators"] == {k: payload[k] for k in
                                   ("device_mode", "lcd_eye_expression", "rgb_led_color",
                                    "rgb_hex", "speaker_track", "alert_level")}

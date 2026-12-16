@@ -72,6 +72,7 @@ class Runtime:
         self.session_status: str = "idle"
         self.state: str = "unknown"
         self.granular: str | None = None
+        self.audio_ready: bool = False
         self.state_since: str | None = None
         self.window: deque[tuple[str | None, float]] = deque(maxlen=5)
         self.last_frame_ts: datetime | None = None
@@ -142,6 +143,11 @@ class Engine:
     def device_state(self, device_id: str) -> dict:
         rt = self.runtime(device_id)
         p = contract().presentation(rt.granular or rt.state)
+        # The contract says which track belongs to the state; it does not say when it plays.
+        # Until the model's gate opens the firmware is told there is nothing to play, so a
+        # single-frame head turn does not chirp.
+        if not rt.audio_ready:
+            p["speaker_track"] = "NONE"
         return {
             "v": 1, "ts": iso(now()), "session_id": rt.session_id,
             "session_status": rt.session_status, "student_state": rt.state,
@@ -432,6 +438,7 @@ class Engine:
         if new_state != prev:
             rt.state = new_state
             rt.granular = frame.granular or DEFAULT_GRANULAR.get(new_state, "UNCERTAIN")
+            rt.audio_ready = bool(frame.audio_ready)
             rt.state_since = iso(ts)
             if new_state in ("focused",) and rt.alert_active:
                 rt.alert_active, rt.alert_level, rt.alert_reason, rt.alert_id = False, 0, None, None

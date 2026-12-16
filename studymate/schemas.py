@@ -77,6 +77,8 @@ class Frame(BaseModel):
     head_pitch: float | None = None
     state: StudentState | None = None
     granular: str | None = None
+    # the model's gate: the contract names which track, the model decides whether it plays
+    audio_ready: bool | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     source: str = "browser-cv"
 

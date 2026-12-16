@@ -501,6 +501,13 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         except MlUnavailable as exc:
             log.warning("model unavailable, ingesting without a prediction: %s", exc.reason)
 
+        # Which sound belongs to the state is the contract's call; whether it plays now is
+        # Member 3's. Their speaker_track stays NONE until their gate opens, and that is the
+        # gate doing its job, not a disagreement with the contract.
+        m4 = (prediction or {}).get("member4_state_machine") or {}
+        gate = m4.get("should_trigger_audio_alert")
+        audio_ready = None if gate is None else bool(gate)
+
         granular = None
         if body.state:
             student_state = body.state
@@ -521,7 +528,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                           face_count=int(body.row.get("face_count") or 1),
                           head_yaw=body.row.get("yaw"),
                           head_pitch=body.row.get("pitch"),
-                          state=student_state, granular=granular,
+                          state=student_state, granular=granular, audio_ready=audio_ready,
                           confidence=max(0.0, min(1.0, confidence)),
                           source=str(body.row.get("source") or "webcam"))]))
 
@@ -538,10 +545,13 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
             # One presentation, taken from the contract's states map, so the two topics can
             # never disagree and device_mode is never null. The model decides which granular
             # state we are in; its own member4_state_machine is kept only as a cross-check,
-            # because it and the contract do differ on speaker_track for some states.
+            # because it and the contract do differ on speaker_track once the gate opens.
             presentation = con.presentation(granular or student_state)
-            m4 = (prediction or {}).get("member4_state_machine") or {}
-            disagrees = sorted(k for k in con.PRESENTATION_FIELDS
+            if not audio_ready:
+                presentation["speaker_track"] = "NONE"
+            checked = [k for k in con.PRESENTATION_FIELDS
+                       if not (k == "speaker_track" and not audio_ready)]
+            disagrees = sorted(k for k in checked
                                if m4.get(k) is not None and m4.get(k) != presentation[k])
             if disagrees:
                 log.warning("member4_state_machine disagrees with the contract on %s: %s vs %s",

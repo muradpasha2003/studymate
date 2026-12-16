@@ -167,6 +167,10 @@ Full snapshot every time anything changes. Firmware keeps the last one and appli
 
 - `distracted` covers two granular states. When the model says which one, both topics carry
   that one; when nothing says, the milder `LOOKING_AWAY` presentation is used.
+- `speaker_track` is the contract's track for the state, but it is published as `NONE` until
+  Member 3's model opens its audio gate (`should_trigger_audio_alert` in
+  `member4_state_machine`). The contract names which sound belongs to the state; the model
+  decides whether it plays now. Without that gate a single-frame head turn would chirp.
 - If the model service is down or answers without `member4_state_machine`, the same six
   fields are filled from the contract's states map and `presentation_source` is `"contract"`
   instead of `"model"`. A null `device_mode` is never published.
