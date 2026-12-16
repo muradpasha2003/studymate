@@ -76,6 +76,7 @@ class Frame(BaseModel):
     head_yaw: float | None = None
     head_pitch: float | None = None
     state: StudentState | None = None
+    granular: str | None = None
     confidence: float | None = Field(default=None, ge=0.0, le=1.0)
     source: str = "browser-cv"
 
@@ -101,7 +102,9 @@ class Alert(BaseModel):
 
 
 class Eyes(BaseModel):
-    expression: Expression = "sleep"
+    # the contract's own expression name, e.g. FOCUSED_CALM_EYES (Expression stays the
+    # vocabulary for eyes.set commands)
+    expression: str = "sleep"
     blink: bool = True
 
 
@@ -116,6 +119,16 @@ class Sound(BaseModel):
     volume: int = 12
 
 
+class Actuators(BaseModel):
+    """The contract's six presentation fields, as published on the actuator topic."""
+    device_mode: str
+    lcd_eye_expression: str
+    rgb_led_color: str
+    rgb_hex: str
+    speaker_track: str
+    alert_level: int
+
+
 class DeviceState(BaseModel):
     v: int = 1
     ts: str
@@ -127,6 +140,7 @@ class DeviceState(BaseModel):
     eyes: Eyes = Field(default_factory=Eyes)
     led: Led = Field(default_factory=Led)
     sound: Sound = Field(default_factory=Sound)
+    actuators: Actuators | None = None
     message: str | None = None
 
 

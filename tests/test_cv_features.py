@@ -223,3 +223,89 @@ def test_absent_field_is_stored_as_null_not_missing(client, setup):
     assert stored["phone_present"] is None
     assert stored["hand_count"] is None
     assert stored["face_present"] == 1
+
+
+class _Recorder:
+    """Stands in for the MQTT bridge so the actuator topic can be inspected."""
+
+    class cfg:
+        mqtt_enabled = True
+
+    def __init__(self):
+        self.member4 = []
+
+    def publish_member4(self, device_id, payload):
+        self.member4.append((device_id, payload))
+        return True
+
+
+def test_contract_presentation_is_never_null():
+    from studymate.cv_contract import contract
+    con = contract()
+    for state in list(con.states) + ["focused", "distracted", "drowsy", "away", "unknown", None]:
+        p = con.presentation(state)
+        assert set(p) == set(con.PRESENTATION_FIELDS)
+        assert all(v is not None for v in p.values()), (state, p)
+
+
+def test_actuator_topic_falls_back_to_the_contract_when_the_model_is_down(client, setup):
+    """Model service dead: the firmware must still read a real device_mode, not null."""
+    d, ses = setup["device"], setup["session"]
+    rec = _Recorder()
+    client.app.state.bus = rec
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-m", 1, datetime.now(timezone.utc)), "features": vector()})
+    assert r.status_code == 200, r.text
+    device_id, payload = rec.member4[-1]
+    assert device_id == d["id"]
+    assert payload["presentation_source"] == "contract"
+    assert payload["device_mode"] == "STUDY_FLOW"
+    assert payload["rgb_hex"] == "#22C55E"
+    assert payload["speaker_track"] == "NONE"
+    assert all(payload[k] is not None for k in
+               ("device_mode", "lcd_eye_expression", "rgb_led_color", "rgb_hex",
+                "speaker_track", "alert_level"))
+    # the v1 state topic must show the same presentation, not a second palette
+    state = client.get(f"/api/v1/devices/{d['id']}/state").json()
+    assert state["led"]["color"] == payload["rgb_hex"]
+    assert state["eyes"]["expression"] == payload["lcd_eye_expression"]
+    assert state["actuators"]["device_mode"] == payload["device_mode"]
+
+
+class _FakeMl:
+    """Member 3's answer, without needing the service."""
+
+    def __init__(self, granular, m4):
+        self.granular, self.m4 = granular, m4
+
+    def predict_frame(self, session_id, features, pir_motion=None, smoothing=True):
+        return {"prediction": {"granular_state": self.granular, "confidence": 0.9},
+                "member4_state_machine": self.m4}
+
+
+def test_the_contract_wins_where_member3s_answer_differs(client, setup):
+    """Member 3 returns speaker_track NONE for PHONE_DISTRACTION; the contract names a
+    prompt. One presentation is published, the contract's, and the gap is named."""
+    d, ses = setup["device"], setup["session"]
+    rec = _Recorder()
+    client.app.state.bus = rec
+    client.app.state.ml = _FakeMl("PHONE_DISTRACTION", {
+        "device_mode": "PHONE_ALERT", "lcd_eye_expression": "STERN_GLARE_EYES",
+        "rgb_led_color": "RED", "rgb_hex": "#EF4444",
+        "speaker_track": "NONE", "alert_level": 3})
+    r = client.post("/api/v1/cv/features", json={
+        "device_id": d["id"], "session_id": ses["id"],
+        "row": row("stream-p", 1, datetime.now(timezone.utc)), "features": vector()})
+    assert r.status_code == 200, r.text
+    payload = rec.member4[-1][1]
+    assert payload["presentation_source"] == "contract"
+    assert payload["device_mode"] == "PHONE_ALERT"
+    assert payload["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
+    assert payload["model_disagrees_on"] == ["speaker_track"]
+    state = client.get(f"/api/v1/devices/{d['id']}/state").json()
+    assert state["led"]["color"] == "#EF4444"
+    assert state["actuators"]["speaker_track"] == "PUT_PHONE_AWAY_PROMPT"
+    assert state["actuators"] == {k: payload[k] for k in
+                                  ("device_mode", "lcd_eye_expression", "rgb_led_color",
+                                   "rgb_hex", "speaker_track", "alert_level")}

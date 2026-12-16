@@ -73,8 +73,9 @@ def test_focused_session(client, setup):
     assert out["state"]["student_state"] == "focused"
     state = client.get(f"/api/v1/devices/{d['id']}/state").json()
     assert state["student_state"] == "focused"
-    assert state["led"]["color"] == "#00C853"
-    assert state["eyes"]["expression"] == "focused"
+    assert state["led"]["color"] == "#22C55E"
+    assert state["eyes"]["expression"] == "FOCUSED_CALM_EYES"
+    assert state["actuators"]["device_mode"] == "STUDY_FLOW"
 
 
 def test_smoothing_needs_five_frames(client, setup):
@@ -97,7 +98,7 @@ def test_distracted_raises_nudge_after_90s(client, setup):
     cmds = client.get("/api/v1/events", params={"session_id": ses["id"]}).json()
     assert any(e["type"] == "alert.raised" for e in cmds)
     # the alert must have produced a sound command for the device
-    assert state["led"]["color"] == "#FFB300"
+    assert state["led"]["color"] == "#F59E0B"
 
 
 def test_drowsy_escalates_to_level_2(client, setup):
@@ -106,7 +107,7 @@ def test_drowsy_escalates_to_level_2(client, setup):
     state = client.get(f"/api/v1/devices/{d['id']}/state").json()
     assert state["alert"]["level"] == 2
     assert state["alert"]["reason"] == "drowsy"
-    assert state["led"]["color"] == "#D50000"
+    assert state["led"]["color"] == "#A855F7"
 
 
 def test_alert_clears_when_focus_returns(client, setup):

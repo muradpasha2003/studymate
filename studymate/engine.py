@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .config import Settings
+from .cv_contract import contract
 from .db import Store, jdumps, jloads
 from .schemas import FramesIn, Session, SessionIn
 
@@ -45,14 +46,14 @@ def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:20]}"
 
 
-# Backend-owned presentation mapping (contract §3.6). Firmware applies it.
-PRESENTATION = {
-    "focused":    dict(color="#00C853", effect="solid",   expression="focused"),
-    "distracted": dict(color="#FFB300", effect="pulse",   expression="worried"),
-    "drowsy":     dict(color="#D50000", effect="breathe", expression="sleepy"),
-    "away":       dict(color="#37474F", effect="solid",   expression="sleep"),
-    "unknown":    dict(color="#37474F", effect="solid",   expression="sleep"),
-}
+# Presentation comes from the contract's states map, never from a second table kept by
+# hand: the same state must not mean #00C853 on one topic and #22C55E on the other.
+# Only the LED animation is ours; the contract has no effect field.
+LED_EFFECT = {"focused": "solid", "distracted": "pulse", "drowsy": "breathe",
+              "away": "solid", "unknown": "solid"}
+DEFAULT_GRANULAR = {"focused": "FOCUSED", "distracted": "LOOKING_AWAY",
+                    "drowsy": "DROWSY_HEAD_DOWN", "away": "ABSENT_NO_FACE",
+                    "unknown": "UNCERTAIN"}
 
 ALERT_MESSAGES = {
     "distracted": "ركز يا بطل، رجعنا للمذاكرة",
@@ -70,6 +71,7 @@ class Runtime:
         self.session_id: str | None = None
         self.session_status: str = "idle"
         self.state: str = "unknown"
+        self.granular: str | None = None
         self.state_since: str | None = None
         self.window: deque[tuple[str | None, float]] = deque(maxlen=5)
         self.last_frame_ts: datetime | None = None
@@ -139,16 +141,19 @@ class Engine:
     # ------------------------------------------------------------ state out
     def device_state(self, device_id: str) -> dict:
         rt = self.runtime(device_id)
-        p = PRESENTATION.get(rt.state, PRESENTATION["unknown"])
+        p = contract().presentation(rt.granular or rt.state)
         return {
             "v": 1, "ts": iso(now()), "session_id": rt.session_id,
             "session_status": rt.session_status, "student_state": rt.state,
             "student_state_since": rt.state_since,
             "alert": {"level": rt.alert_level, "active": rt.alert_active,
                       "reason": rt.alert_reason, "alert_id": rt.alert_id},
-            "eyes": {"expression": p["expression"], "blink": True},
-            "led": {"color": p["color"], "brightness": 60, "effect": p["effect"]},
+            "eyes": {"expression": p["lcd_eye_expression"], "blink": True},
+            "led": {"color": p["rgb_hex"], "brightness": 60,
+                    "effect": LED_EFFECT.get(rt.state, "solid")},
             "sound": {"enabled": rt.alert_active, "volume": 12},
+            # the contract's own six fields, identical to the actuator topic's
+            "actuators": dict(p),
             "message": rt.message,
         }
 
@@ -426,6 +431,7 @@ class Engine:
             self.set_status(rt.session_id, "running", "auto_return")
         if new_state != prev:
             rt.state = new_state
+            rt.granular = frame.granular or DEFAULT_GRANULAR.get(new_state, "UNCERTAIN")
             rt.state_since = iso(ts)
             if new_state in ("focused",) and rt.alert_active:
                 rt.alert_active, rt.alert_level, rt.alert_reason, rt.alert_id = False, 0, None, None

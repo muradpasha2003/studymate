@@ -4,7 +4,13 @@
   "source": "Member 3 package, artifacts/contracts/team_integration_contracts.json -> upstream_inputs.member2_cv_full_v3_schema.required_fields (verbatim, in contract order). Types, units and value sets are taken from the shipped fixtures (studymate_cv_fixtures_v3.json) which were verified against the shipped predictor.",
   "note": "This order is the model's input order. Do not reorder. 11 fields are derivable from the CV row Hagar emits today; the other 26 need landmarks, hands, phone or gaze. head_pitch/head_yaw/head_roll are degrees x 1e-3, NOT degrees: a frame sent in whole degrees is rejected on purpose, because the model would accept it and return confident nonsense.",
   "row": {
-    "required": ["schema_version", "timestamp", "stream_id", "source", "frame_id"],
+    "required": [
+      "schema_version",
+      "timestamp",
+      "stream_id",
+      "source",
+      "frame_id"
+    ],
     "fields": {
       "schema_version": "string:1.0",
       "timestamp": "iso8601-utc",
@@ -31,54 +37,354 @@
   "feature_vector": {
     "count": 37,
     "complete": true,
-    "nullable": ["hand_obj_interaction", "phone_loc_x", "phone_loc_y", "phone_conf", "gazePoint_x", "gazePoint_y"],
+    "nullable": [
+      "hand_obj_interaction",
+      "phone_loc_x",
+      "phone_loc_y",
+      "phone_conf",
+      "gazePoint_x",
+      "gazePoint_y"
+    ],
     "fields": [
-      {"name": "face_present", "type": "int", "min": 0, "max": 1, "nullable": false},
-      {"name": "no_of_face", "type": "int", "min": 0, "max": 20, "nullable": false},
-      {"name": "face_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "face_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "face_w", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "face_h", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "left_eye_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "left_eye_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "right_eye_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "right_eye_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "nose_tip_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "nose_tip_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "mouth_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "mouth_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "face_conf", "type": "number", "min": 0, "max": 100, "nullable": false, "note": "percent 0-100, not 0-1"},
-      {"name": "hand_count", "type": "int", "min": 0, "max": 20, "nullable": false},
-      {"name": "left_hand_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "left_hand_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "right_hand_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "right_hand_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "hand_obj_interaction", "type": "int", "min": 0, "max": 1, "nullable": true, "null_reason": "needs both hand and phone models"},
-      {"name": "head_pose", "type": "enum", "values": ["forward", "down", "left", "right", "up", "MISSING"], "nullable": false},
-      {"name": "head_pitch", "type": "number", "min": -0.2, "max": 0.2, "nullable": false, "unit": "degrees x 1e-3"},
-      {"name": "head_yaw", "type": "number", "min": -0.2, "max": 0.2, "nullable": false, "unit": "degrees x 1e-3"},
-      {"name": "head_roll", "type": "number", "min": -0.2, "max": 0.2, "nullable": false, "unit": "degrees x 1e-3"},
-      {"name": "phone_present", "type": "int", "min": 0, "max": 1, "nullable": false},
-      {"name": "phone_loc_x", "type": "number", "min": 0, "max": 100000, "nullable": true},
-      {"name": "phone_loc_y", "type": "number", "min": 0, "max": 100000, "nullable": true},
-      {"name": "phone_conf", "type": "number", "min": 0, "max": 1, "nullable": true},
-      {"name": "gaze_on_screen", "type": "int", "min": 0, "max": 1, "nullable": false},
-      {"name": "gaze_direction", "type": "enum", "values": ["center", "left", "right", "up", "down", "top_left", "top_right", "bottom_left", "bottom_right", "MISSING"], "nullable": false},
-      {"name": "gazePoint_x", "type": "number", "min": 0, "max": 3840, "nullable": true, "note": "screen pixels; Member 3 divides by 1280"},
-      {"name": "gazePoint_y", "type": "number", "min": 0, "max": 2160, "nullable": true, "note": "screen pixels; Member 3 divides by 720"},
-      {"name": "pupil_left_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "pupil_left_y", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "pupil_right_x", "type": "number", "min": 0, "max": 100000, "nullable": false},
-      {"name": "pupil_right_y", "type": "number", "min": 0, "max": 100000, "nullable": false}
+      {
+        "name": "face_present",
+        "type": "int",
+        "min": 0,
+        "max": 1,
+        "nullable": false
+      },
+      {
+        "name": "no_of_face",
+        "type": "int",
+        "min": 0,
+        "max": 20,
+        "nullable": false
+      },
+      {
+        "name": "face_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "face_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "face_w",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "face_h",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "left_eye_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "left_eye_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "right_eye_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "right_eye_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "nose_tip_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "nose_tip_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "mouth_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "mouth_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "face_conf",
+        "type": "number",
+        "min": 0,
+        "max": 100,
+        "nullable": false,
+        "note": "percent 0-100, not 0-1"
+      },
+      {
+        "name": "hand_count",
+        "type": "int",
+        "min": 0,
+        "max": 20,
+        "nullable": false
+      },
+      {
+        "name": "left_hand_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "left_hand_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "right_hand_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "right_hand_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "hand_obj_interaction",
+        "type": "int",
+        "min": 0,
+        "max": 1,
+        "nullable": true,
+        "null_reason": "needs both hand and phone models"
+      },
+      {
+        "name": "head_pose",
+        "type": "enum",
+        "values": [
+          "forward",
+          "down",
+          "left",
+          "right",
+          "up",
+          "MISSING"
+        ],
+        "nullable": false
+      },
+      {
+        "name": "head_pitch",
+        "type": "number",
+        "min": -0.2,
+        "max": 0.2,
+        "nullable": false,
+        "unit": "degrees x 1e-3"
+      },
+      {
+        "name": "head_yaw",
+        "type": "number",
+        "min": -0.2,
+        "max": 0.2,
+        "nullable": false,
+        "unit": "degrees x 1e-3"
+      },
+      {
+        "name": "head_roll",
+        "type": "number",
+        "min": -0.2,
+        "max": 0.2,
+        "nullable": false,
+        "unit": "degrees x 1e-3"
+      },
+      {
+        "name": "phone_present",
+        "type": "int",
+        "min": 0,
+        "max": 1,
+        "nullable": false
+      },
+      {
+        "name": "phone_loc_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": true
+      },
+      {
+        "name": "phone_loc_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": true
+      },
+      {
+        "name": "phone_conf",
+        "type": "number",
+        "min": 0,
+        "max": 1,
+        "nullable": true
+      },
+      {
+        "name": "gaze_on_screen",
+        "type": "int",
+        "min": 0,
+        "max": 1,
+        "nullable": false
+      },
+      {
+        "name": "gaze_direction",
+        "type": "enum",
+        "values": [
+          "center",
+          "left",
+          "right",
+          "up",
+          "down",
+          "top_left",
+          "top_right",
+          "bottom_left",
+          "bottom_right",
+          "MISSING"
+        ],
+        "nullable": false
+      },
+      {
+        "name": "gazePoint_x",
+        "type": "number",
+        "min": 0,
+        "max": 3840,
+        "nullable": true,
+        "note": "screen pixels; Member 3 divides by 1280"
+      },
+      {
+        "name": "gazePoint_y",
+        "type": "number",
+        "min": 0,
+        "max": 2160,
+        "nullable": true,
+        "note": "screen pixels; Member 3 divides by 720"
+      },
+      {
+        "name": "pupil_left_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "pupil_left_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "pupil_right_x",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      },
+      {
+        "name": "pupil_right_y",
+        "type": "number",
+        "min": 0,
+        "max": 100000,
+        "nullable": false
+      }
     ]
   },
   "states": {
-    "FOCUSED": {"student_state": "focused", "device_mode": "STUDY_FLOW", "rgb_hex": "#22C55E", "alert_level": 0},
-    "PHONE_DISTRACTION": {"student_state": "distracted", "device_mode": "PHONE_ALERT", "rgb_hex": "#EF4444", "alert_level": 3},
-    "LOOKING_AWAY": {"student_state": "distracted", "device_mode": "GENTLE_NUDGE", "rgb_hex": "#F59E0B", "alert_level": 2},
-    "DROWSY_HEAD_DOWN": {"student_state": "drowsy", "device_mode": "FATIGUE_WARNING", "rgb_hex": "#A855F7", "alert_level": 2},
-    "ABSENT_NO_FACE": {"student_state": "away", "device_mode": "AWAY_STANDBY", "rgb_hex": "#3B82F6", "alert_level": 1},
-    "UNCERTAIN": {"student_state": "unknown", "device_mode": "TRACKING_RECOVERY", "rgb_hex": "#EAB308", "alert_level": 0}
+    "FOCUSED": {
+      "student_state": "focused",
+      "device_mode": "STUDY_FLOW",
+      "rgb_hex": "#22C55E",
+      "alert_level": 0,
+      "lcd_eye_expression": "FOCUSED_CALM_EYES",
+      "rgb_led_color": "GREEN",
+      "speaker_track": "NONE"
+    },
+    "PHONE_DISTRACTION": {
+      "student_state": "distracted",
+      "device_mode": "PHONE_ALERT",
+      "rgb_hex": "#EF4444",
+      "alert_level": 3,
+      "lcd_eye_expression": "STERN_GLARE_EYES",
+      "rgb_led_color": "RED",
+      "speaker_track": "PUT_PHONE_AWAY_PROMPT"
+    },
+    "LOOKING_AWAY": {
+      "student_state": "distracted",
+      "device_mode": "GENTLE_NUDGE",
+      "rgb_hex": "#F59E0B",
+      "alert_level": 2,
+      "lcd_eye_expression": "CURIOUS_SIDE_GLANCE",
+      "rgb_led_color": "AMBER",
+      "speaker_track": "GENTLE_FOCUS_CHIME"
+    },
+    "DROWSY_HEAD_DOWN": {
+      "student_state": "drowsy",
+      "device_mode": "FATIGUE_WARNING",
+      "rgb_hex": "#A855F7",
+      "alert_level": 2,
+      "lcd_eye_expression": "SLEEPY_BLINK_EYES",
+      "rgb_led_color": "PURPLE",
+      "speaker_track": "TAKE_A_BREAK_CHIME"
+    },
+    "ABSENT_NO_FACE": {
+      "student_state": "away",
+      "device_mode": "AWAY_STANDBY",
+      "rgb_hex": "#3B82F6",
+      "alert_level": 1,
+      "lcd_eye_expression": "SEARCHING_IDLE_EYES",
+      "rgb_led_color": "BLUE_PULSE",
+      "speaker_track": "NONE"
+    },
+    "UNCERTAIN": {
+      "student_state": "unknown",
+      "device_mode": "TRACKING_RECOVERY",
+      "rgb_hex": "#EAB308",
+      "alert_level": 0,
+      "lcd_eye_expression": "NEUTRAL_BLINK_EYES",
+      "rgb_led_color": "YELLOW",
+      "speaker_track": "NONE"
+    }
   },
   "backend_endpoints": [
     "GET  /",
@@ -88,5 +394,6 @@
     "POST /api/v1/predict/frame",
     "POST /api/v1/predict/batch",
     "POST /api/v1/analyze/session"
-  ]
+  ],
+  "states_source": "member4_state_machine_contract.states in Member 3's artifacts/contracts/team_integration_contracts.json"
 }

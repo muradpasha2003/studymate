@@ -501,6 +501,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
         except MlUnavailable as exc:
             log.warning("model unavailable, ingesting without a prediction: %s", exc.reason)
 
+        granular = None
         if body.state:
             student_state = body.state
             confidence = body.confidence or 0.0
@@ -520,7 +521,7 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
                           face_count=int(body.row.get("face_count") or 1),
                           head_yaw=body.row.get("yaw"),
                           head_pitch=body.row.get("pitch"),
-                          state=student_state,
+                          state=student_state, granular=granular,
                           confidence=max(0.0, min(1.0, confidence)),
                           source=str(body.row.get("source") or "webcam"))]))
 
@@ -534,13 +535,24 @@ def create_app(cfg: Settings | None = None) -> FastAPI:
              jdumps(stored_features), jdumps(body.row)))
 
         if cfg.publish_member4_topic and app.state.bus and app.state.bus.cfg.mqtt_enabled:
+            # One presentation, taken from the contract's states map, so the two topics can
+            # never disagree and device_mode is never null. The model decides which granular
+            # state we are in; its own member4_state_machine is kept only as a cross-check,
+            # because it and the contract do differ on speaker_track for some states.
+            presentation = con.presentation(granular or student_state)
             m4 = (prediction or {}).get("member4_state_machine") or {}
+            disagrees = sorted(k for k in con.PRESENTATION_FIELDS
+                               if m4.get(k) is not None and m4.get(k) != presentation[k])
+            if disagrees:
+                log.warning("member4_state_machine disagrees with the contract on %s: %s vs %s",
+                            disagrees, {k: m4.get(k) for k in disagrees},
+                            {k: presentation[k] for k in disagrees})
             app.state.bus.publish_member4(body.device_id, {
                 "device_id": body.device_id, "ts": ts, "session_id": rt.session_id,
                 "student_state": student_state, "model_state": model_state,
-                **{k: m4.get(k) for k in ("device_mode", "lcd_eye_expression",
-                                          "rgb_led_color", "rgb_hex", "speaker_track",
-                                          "alert_level")}})
+                "presentation_source": "contract",
+                "model_disagrees_on": disagrees,
+                **presentation})
 
         return {"accepted": True, "duplicate": False, "frame_id": frame_id,
                 "session_id": rt.session_id, "contract_complete": con.complete,

@@ -149,6 +149,21 @@ class CvContract:
         rep.ok = not hard_fail and (not rep.missing or not require_all)
         return rep
 
+    # The states map is the authority for what the device shows. A fallback that
+    # leaves device_mode null is an LED that does nothing, so every lookup here
+    # returns all six fields, or the UNCERTAIN row.
+    STUDENT_TO_GRANULAR = {"focused": "FOCUSED", "distracted": "LOOKING_AWAY",
+                           "drowsy": "DROWSY_HEAD_DOWN", "away": "ABSENT_NO_FACE",
+                           "unknown": "UNCERTAIN"}
+    PRESENTATION_FIELDS = ("device_mode", "lcd_eye_expression", "rgb_led_color",
+                           "rgb_hex", "speaker_track", "alert_level")
+
+    def presentation(self, state: str | None) -> dict[str, Any]:
+        """Contract presentation for a granular state, or for a student state."""
+        key = state if state in self.states else self.STUDENT_TO_GRANULAR.get(state or "", "UNCERTAIN")
+        row = self.states.get(key) or self.states.get("UNCERTAIN") or {}
+        return {k: row.get(k) for k in self.PRESENTATION_FIELDS}
+
     def describe(self) -> dict:
         return {"schema_version": self.schema_version, "count": self.count,
                 "names_loaded": len(self.names), "complete": self.complete,

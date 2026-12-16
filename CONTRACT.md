@@ -139,23 +139,37 @@ Full snapshot every time anything changes. Firmware keeps the last one and appli
   "student_state": "focused",
   "student_state_since": "2026-12-17T18:01:00.000Z",
   "alert": {"level": 0, "active": false, "reason": null, "alert_id": null},
-  "eyes": {"expression": "focused", "blink": true},
-  "led": {"color": "#00C853", "brightness": 60, "effect": "solid"},
+  "eyes": {"expression": "FOCUSED_CALM_EYES", "blink": true},
+  "led": {"color": "#22C55E", "brightness": 60, "effect": "solid"},
   "sound": {"enabled": true, "volume": 12},
+  "actuators": {"device_mode": "STUDY_FLOW", "lcd_eye_expression": "FOCUSED_CALM_EYES",
+                "rgb_led_color": "GREEN", "rgb_hex": "#22C55E",
+                "speaker_track": "NONE", "alert_level": 0},
   "message": null
 }
 ```
 - `session_status: "ended"` or `"idle"` means "no session" — device goes to idle eyes.
 - `message` is a short Arabic string for the LCD (`"خد بريك ٥ دقايق"`) or `null`.
-- Default mapping (backend config, changeable in `config.py`, not in firmware):
+- The presentation is the team contract's own states map
+  (`contracts/cv_features_v1.json` → `states`, copied verbatim from Member 3's
+  `member4_state_machine_contract.states`). There is no second palette: the same state
+  publishes the same `rgb_hex` on this topic and on `studymate/{device_id}/actuators/state`.
+  Only the LED animation (`effect`) is ours; the contract has no field for it.
 
-| student_state | led | effect | eyes | sound |
-|---|---|---|---|---|
-| focused | `#00C853` green | solid | focused | off |
-| distracted | `#FFB300` amber | pulse | worried | nudge_01 once (level ≥ 1) |
-| drowsy | `#D50000` red | breathe | sleepy | alarm_01 once (level ≥ 2) |
-| away | `#37474F` grey | solid | sleep | off |
-| unknown | `#37474F` grey | solid | sleep | off |
+| granular state | student_state | device_mode | rgb_hex | effect | lcd_eye_expression | speaker_track |
+|---|---|---|---|---|---|---|
+| FOCUSED | focused | STUDY_FLOW | `#22C55E` | solid | FOCUSED_CALM_EYES | NONE |
+| PHONE_DISTRACTION | distracted | PHONE_ALERT | `#EF4444` | pulse | STERN_GLARE_EYES | PUT_PHONE_AWAY_PROMPT |
+| LOOKING_AWAY | distracted | GENTLE_NUDGE | `#F59E0B` | pulse | CURIOUS_SIDE_GLANCE | GENTLE_FOCUS_CHIME |
+| DROWSY_HEAD_DOWN | drowsy | FATIGUE_WARNING | `#A855F7` | breathe | SLEEPY_BLINK_EYES | TAKE_A_BREAK_CHIME |
+| ABSENT_NO_FACE | away | AWAY_STANDBY | `#3B82F6` | solid | SEARCHING_IDLE_EYES | NONE |
+| UNCERTAIN | unknown | TRACKING_RECOVERY | `#EAB308` | solid | NEUTRAL_BLINK_EYES | NONE |
+
+- `distracted` covers two granular states. When the model says which one, both topics carry
+  that one; when nothing says, the milder `LOOKING_AWAY` presentation is used.
+- If the model service is down or answers without `member4_state_machine`, the same six
+  fields are filled from the contract's states map and `presentation_source` is `"contract"`
+  instead of `"model"`. A null `device_mode` is never published.
 
 ### 3.7 `cmd` (backend → device, QoS 1)
 
