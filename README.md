@@ -141,7 +141,7 @@ docs/dashboard.png     screenshot of the running dashboard
 # with Member 3's service running on :8001
 python tools/e2e_ml.py --ml-dir "/path/to/StudyMate (Member3)"   # 7/7 checks, real LightGBM
 python tools/synth_features.py --speed 10                        # 220 synthetic vectors, 1 Hz
-python -m pytest tests/ -q                                       # 41 tests
+python -m pytest tests/ -q                                       # 42 collected: 33 pass, 8 skip without Member 3
 ```
 
 Measured tonight with the real model: 220 synthetic 37-field vectors produced
@@ -151,8 +151,14 @@ degrees instead of degrees x 1e-3 is refused with 422 instead of being answered.
 
 ## Tests and measurements
 
+CI runs `python -m pytest -q` on every push and pull request, and nothing else: the live-model
+checks skip themselves when the model is not there. One of the tests regenerates
+`docs/openapi.json` from the app and fails when the two disagree, because that file is what the
+other members read as the API contract; `python tests/test_openapi_current.py --write` brings it
+back in line.
+
 ```bash
-python -m pytest tests/ -q          # 15 passed
+python -m pytest tests/ -q          # 33 passed, 8 skipped (the skips need Member 3's model on :8001)
 python demo.py --speed 60           # 10/10 checks
 python tools/check_device.py --broker 127.0.0.1   # 13/13 against the simulator
 python tools/bench.py --soak 100 --burst 6000     # writes docs/bench.json
