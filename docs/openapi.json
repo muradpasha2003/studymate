@@ -1050,10 +1050,234 @@
      }
     }
    }
+  },
+  "/api/v1/health": {
+   "get": {
+    "summary": "Api Health",
+    "operationId": "api_health_api_v1_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/model/metrics": {
+   "get": {
+    "summary": "Model Metrics",
+    "operationId": "model_metrics_api_v1_model_metrics_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/predict/frame": {
+   "post": {
+    "summary": "Predict Frame",
+    "operationId": "predict_frame_api_v1_predict_frame_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Payload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/predict/batch": {
+   "post": {
+    "summary": "Predict Batch",
+    "operationId": "predict_batch_api_v1_predict_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Payload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/analyze/session": {
+   "post": {
+    "summary": "Analyze Session",
+    "operationId": "analyze_session_api_v1_analyze_session_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Payload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/cv/features": {
+   "post": {
+    "summary": "Cv Features",
+    "description": "One CV row plus the 37-field vector. Validated against the contract, never shrunk.",
+    "operationId": "cv_features_api_v1_cv_features_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CvFeaturesIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CvFeaturesOut"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
   "schemas": {
+   "Actuators": {
+    "properties": {
+     "device_mode": {
+      "type": "string",
+      "title": "Device Mode"
+     },
+     "lcd_eye_expression": {
+      "type": "string",
+      "title": "Lcd Eye Expression"
+     },
+     "rgb_led_color": {
+      "type": "string",
+      "title": "Rgb Led Color"
+     },
+     "rgb_hex": {
+      "type": "string",
+      "title": "Rgb Hex"
+     },
+     "speaker_track": {
+      "type": "string",
+      "title": "Speaker Track"
+     },
+     "alert_level": {
+      "type": "integer",
+      "title": "Alert Level"
+     }
+    },
+    "type": "object",
+    "required": [
+     "device_mode",
+     "lcd_eye_expression",
+     "rgb_led_color",
+     "rgb_hex",
+     "speaker_track",
+     "alert_level"
+    ],
+    "title": "Actuators",
+    "description": "The contract's six presentation fields, as published on the actuator topic."
+   },
    "Alert": {
     "properties": {
      "level": {
@@ -1202,6 +1426,130 @@
     ],
     "title": "CommandIn"
    },
+   "CvFeaturesIn": {
+    "properties": {
+     "device_id": {
+      "type": "string",
+      "title": "Device Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
+     },
+     "row": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Row"
+     },
+     "features": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Features"
+     },
+     "state": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "focused",
+         "distracted",
+         "drowsy",
+         "away",
+         "unknown"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "State"
+     },
+     "confidence": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Confidence"
+     }
+    },
+    "type": "object",
+    "required": [
+     "device_id",
+     "row",
+     "features"
+    ],
+    "title": "CvFeaturesIn",
+    "description": "One CV feature row plus the 37-field vector Member 3's model consumes."
+   },
+   "CvFeaturesOut": {
+    "properties": {
+     "accepted": {
+      "type": "boolean",
+      "title": "Accepted"
+     },
+     "duplicate": {
+      "type": "boolean",
+      "title": "Duplicate",
+      "default": false
+     },
+     "frame_id": {
+      "type": "integer",
+      "title": "Frame Id"
+     },
+     "session_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Id"
+     },
+     "contract_complete": {
+      "type": "boolean",
+      "title": "Contract Complete"
+     },
+     "vector_complete": {
+      "type": "boolean",
+      "title": "Vector Complete"
+     },
+     "missing_fields": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Missing Fields"
+     },
+     "state": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "State"
+     }
+    },
+    "type": "object",
+    "required": [
+     "accepted",
+     "frame_id",
+     "contract_complete",
+     "vector_complete"
+    ],
+    "title": "CvFeaturesOut"
+   },
    "Device": {
     "properties": {
      "id": {
@@ -1346,6 +1694,16 @@
      "sound": {
       "$ref": "#/components/schemas/Sound"
      },
+     "actuators": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Actuators"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "message": {
       "anyOf": [
        {
@@ -1434,13 +1792,6 @@
     "properties": {
      "expression": {
       "type": "string",
-      "enum": [
-       "happy",
-       "focused",
-       "sleepy",
-       "worried",
-       "sleep"
-      ],
       "title": "Expression",
       "default": "sleep"
      },
@@ -1521,6 +1872,28 @@
        }
       ],
       "title": "State"
+     },
+     "granular": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Granular"
+     },
+     "audio_ready": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audio Ready"
      },
      "confidence": {
       "anyOf": [
